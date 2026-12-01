@@ -447,7 +447,7 @@ describe('CDPClient', () => {
 			expect(recorder.count).toBe(0)
 		})
 
-		it('does not fire a handler subscribed re-entrantly during dispatch for the in-flight event', async () => {
+		it('skips a handler subscribed re-entrantly during dispatch for the in-flight event', async () => {
 			const { client, transport } = requireValue(fixture.value)
 			await client.connect()
 			const lateRecorder = createRecorder<[Readonly<Record<string, unknown>>]>()

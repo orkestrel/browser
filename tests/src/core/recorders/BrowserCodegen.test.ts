@@ -449,7 +449,7 @@ describe('BrowserCodegen', () => {
 			'confirmPassword',
 		)
 	})
-	it('the shipped listener never sends password text or non-Enter keys', () => {
+	it('never sends password text or non-Enter keys from the shipped listener', () => {
 		const payloads = captureCodegenSource([
 			{ type: 'input' },
 			{ type: 'keydown', key: 't' },

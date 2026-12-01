@@ -13,25 +13,23 @@ import {
 import { RENDERED_PAGE, WAIT_DETAILS_HTML, WAIT_EXIT_HTML, WAIT_TEXT_CASES } from '../../setup.js'
 
 describe('BrowserDOMView', () => {
-	for (const scenario of WAIT_TEXT_CASES) {
-		it(`reads ${scenario.name} in an absent text wait`, async () => {
-			const document = createProbeDocument(scenario.html)
-			const view = createBrowserDOMView({ document })
-			try {
-				const waiting = view.wait('Wait subject', {
-					absent: true,
-					timeout: scenario.absent ? 0 : 25,
-				})
-				const result = await waiting.catch((error: unknown) =>
-					isBrowserError(error) ? error.code : error,
-				)
-				expect(result).toBe(scenario.absent ? undefined : 'TIMEOUT')
-			} finally {
-				view.destroy()
-			}
-		})
-	}
-	it('opening details makes an absent text wait time out', async () => {
+	it.each(WAIT_TEXT_CASES)('reads $name in an absent text wait', async (scenario) => {
+		const document = createProbeDocument(scenario.html)
+		const view = createBrowserDOMView({ document })
+		try {
+			const waiting = view.wait('Wait subject', {
+				absent: true,
+				timeout: scenario.absent ? 0 : 25,
+			})
+			const result = await waiting.catch((error: unknown) =>
+				isBrowserError(error) ? error.code : error,
+			)
+			expect(result).toBe(scenario.absent ? undefined : 'TIMEOUT')
+		} finally {
+			view.destroy()
+		}
+	})
+	it('times out an absent text wait when details open', async () => {
 		const document = createProbeDocument(WAIT_DETAILS_HTML)
 		const view = createBrowserDOMView({ document })
 		try {
@@ -43,7 +41,7 @@ describe('BrowserDOMView', () => {
 			view.destroy()
 		}
 	})
-	it('navigation rejects a pending absent text wait with GONE', async () => {
+	it('rejects a pending absent text wait with GONE on navigation', async () => {
 		const document = createProbeDocument('<p>Wait subject</p>')
 		const view = createBrowserDOMView({ document })
 		try {
@@ -71,8 +69,8 @@ describe('BrowserDOMView', () => {
 				})
 				await new Promise(requestAnimationFrame)
 				expect(settled.value).toBe(false)
-				if (hide) paragraph.hidden = true
-				else paragraph.remove()
+				for (const target of hide ? [paragraph] : []) target.hidden = true
+				for (const target of hide ? [] : [paragraph]) target.remove()
 				await pending
 			}
 			await view.wait('Never present', { absent: true, timeout: 0 })
@@ -140,7 +138,7 @@ describe('BrowserDOMView', () => {
 				view.destroy()
 			}
 		})
-		it('rendered read omits inactive panels and keeps shown text', async () => {
+		it('omits inactive panels and keeps shown text in a rendered read', async () => {
 			const view = createBrowserDOMView({ document: createProbeDocument(RENDERED_PAGE) })
 			try {
 				const text = (await view.read()).markdown().text

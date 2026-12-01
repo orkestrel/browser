@@ -1,4 +1,6 @@
 import type { BrowserOutlineNode } from '@src/core'
+import type { MCPMessageTransportEventMap } from '@orkestrel/mcp'
+import { Emitter } from '@orkestrel/emitter'
 import { renderBrowserLine } from '@src/core'
 import { describe, expect, it } from 'vitest'
 import { spawn } from 'node:child_process'
@@ -6,23 +8,45 @@ import { readdirSync, readFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BROWSER_TOOL_DEADLINE_NOTE, renderBrowserOutline } from '@src/core'
-import { isString } from '@orkestrel/contract'
+import { attempt, isString } from '@orkestrel/contract'
 import { createTool, createToolManager } from '@orkestrel/tool'
 import { createScratch } from '@orkestrel/test/server'
 import { createCDPTestServer, createBrowseFixture, waitForProcessExit } from './setupServer.js'
 import { BROWSER_SERVER_RECORD } from '@src/server'
 import { requireValue } from '@orkestrel/test'
-import * as setupService from './setupService.js'
+import * as setupServices from './setupServices.js'
+import { createServer } from 'node:http'
+import { createMCPLegacy, createMCPServer, createMCPClient } from '@orkestrel/mcp'
+import { createLoopback } from '@orkestrel/test/server'
+import { writeFileSync } from 'node:fs'
 import {
-	collectOutlinePairs,
+	acquireHolder,
+	BROWSE_RECORD_BLOCKS,
+	BrowseLauncher,
+	BrowserServiceSkip,
+	callContextTool,
+	callHolderServer,
 	collectOutlineEntries,
+	collectOutlinePairs,
+	ContextFixture,
+	createDocumentFailureProbe,
+	createDocumentReadinessProbe,
+	createEagerBrowseChild,
+	downloadContextFile,
 	extractOutlineReferences,
 	extractOutlineRows,
+	findHolderProfile,
+	handleServiceWorkerFixture,
+	inspectHolderContext,
+	maskBrowserReferences,
 	matchesToolReceipt,
-	requireDocumentToolset,
+	openHolderServer,
 	parseProtocolDomains,
+	readContextFolders,
+	recordHolderJourney,
 	REGISTRY_ABSENT_REASON,
 	requireCacheRestore,
+	requireDocumentToolset,
 	requireOutlineReference,
 	requireSystemBrowser,
 	requireToolText,
@@ -32,12 +56,9 @@ import {
 	SERVICE_CHANGED_NOTE,
 	SERVICE_ENGINE_ENV_KEY,
 	SERVICE_REGISTRY_ARGS,
-	BrowseLauncher,
-	createEagerBrowseChild,
-	BROWSE_RECORD_BLOCKS,
-} from './setupService.js'
+} from './setupServices.js'
 
-const SERVICE_DIRECTORY = fileURLToPath(new URL('service/', import.meta.url))
+const SERVICE_DIRECTORY = fileURLToPath(new URL('services/chromium/', import.meta.url))
 
 describe('eager browse service fixtures', () => {
 	it('records real Browser connections independently of browser availability', async () => {
@@ -67,38 +88,36 @@ describe('eager browse service fixtures', () => {
 			scratch.destroy()
 		}
 	})
-	for (const blocked of BROWSE_RECORD_BLOCKS) {
-		it(`makes record obstruction ${blocked} refuse a warm`, async () => {
-			const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], {
-				stdio: ['pipe', 'ignore', 'ignore'],
-				windowsHide: true,
-			})
-			const pid = requireValue(child.pid, 'owned record process')
-			const fixture = createBrowseFixture(
-				{
-					pool: {
-						launch: (options) => {
-							mkdirSync(join(requireValue(options.profile, 'profile'), blocked))
-							return fixture.launcher.launch(options)
-						},
+	it.each(BROWSE_RECORD_BLOCKS)('makes record obstruction %s refuse a warm', async (blocked) => {
+		const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], {
+			stdio: ['pipe', 'ignore', 'ignore'],
+			windowsHide: true,
+		})
+		const pid = requireValue(child.pid, 'owned record process')
+		const fixture = createBrowseFixture(
+			{
+				pool: {
+					launch: (options) => {
+						mkdirSync(join(requireValue(options.profile, 'profile'), blocked))
+						return fixture.launcher.launch(options)
 					},
 				},
-				{ pid },
-			)
-			try {
-				await expect(fixture.server.start()).rejects.toMatchObject({
-					code: 'SERVER_UNAVAILABLE',
-				})
-				expect(fixture.launcher.browsers.every((browser) => browser.destroyed)).toBe(true)
-				expect(readdirSync(join(fixture.root, '.profiles'))).toEqual([])
-				expect([BROWSER_SERVER_RECORD, `${BROWSER_SERVER_RECORD}.tmp`]).toContain(blocked)
-			} finally {
-				child.kill()
-				await waitForProcessExit(pid)
-				await fixture.teardown.destroy()
-			}
-		})
-	}
+			},
+			{ pid },
+		)
+		try {
+			await expect(fixture.server.start()).rejects.toMatchObject({
+				code: 'SERVER_UNAVAILABLE',
+			})
+			expect(fixture.launcher.browsers.every((browser) => browser.destroyed)).toBe(true)
+			expect(readdirSync(join(fixture.root, '.profiles'))).toEqual([])
+			expect([BROWSER_SERVER_RECORD, `${BROWSER_SERVER_RECORD}.tmp`]).toContain(blocked)
+		} finally {
+			child.kill()
+			await waitForProcessExit(pid)
+			await fixture.teardown.destroy()
+		}
+	})
 })
 
 describe('collectOutlineEntries', () => {
@@ -155,7 +174,7 @@ describe('requireSystemBrowser', () => {
 	})
 
 	it('returns the executable an explicit candidate path supplies', () => {
-		const executable = fileURLToPath(new URL('setupService.ts', import.meta.url))
+		const executable = fileURLToPath(new URL('setupServices.ts', import.meta.url))
 
 		expect(
 			requireSystemBrowser({ env: {}, paths: [executable], names: [], stores: [] }),
@@ -602,10 +621,10 @@ describe('requireCacheRestore', () => {
 	})
 })
 
-describe('tests/service readiness', () => {
+describe('tests/services/chromium readiness', () => {
 	it('resolves its browser through requireSystemBrowser in every service proof and skips only with a reason this module cites', () => {
 		const proofs = readdirSync(SERVICE_DIRECTORY).filter((name) => name.endsWith('.test.ts'))
-		const reasons = Object.entries(setupService)
+		const reasons = Object.entries(setupServices)
 			.filter(([name, value]) => name.endsWith('_REASON') && isString(value))
 			.map(([name]) => name)
 
@@ -618,4 +637,265 @@ describe('tests/service readiness', () => {
 		}
 	})
 })
-import { createDocumentReadinessProbe, createDocumentFailureProbe } from './setupService.js'
+
+describe('setupServices worker, context, holder, and skip helpers', () => {
+	it('serves service, dedicated, and shared worker fixtures plus index markup', async () => {
+		const fixture = await createLoopback(createServer(handleServiceWorkerFixture))
+		try {
+			for (const [path, fragment] of [
+				['/service-worker.js', 'skipWaiting'],
+				['/dedicated-worker.js', 'dedicated:'],
+				['/shared-worker.js', 'shared:'],
+				['/', '<title>Service worker activation</title>'],
+			] as const) {
+				const response = await fetch(`${fixture.url}${path}`)
+				expect(response.status).toBe(200)
+				expect(await response.text()).toContain(fragment)
+			}
+		} finally {
+			await fixture.destroy()
+		}
+	})
+
+	it('masks e-references, reads context download folders, and splits skip arguments', () => {
+		expect(maskBrowserReferences('Clicked button "Save" [ref=e12] and [ref=e4]')).toBe(
+			'Clicked button "Save" [ref=e#] and [ref=e#]',
+		)
+		const scratch = createScratch()
+		try {
+			const downloads = scratch.ensure('contexts/alpha/downloads')
+			scratch.ensure('contexts/beta')
+			expect(readContextFolders(scratch.path)).toEqual([downloads])
+		} finally {
+			scratch.destroy()
+		}
+		expect([...new BrowserServiceSkip('FLAG, helper(a, b)), tail')]).toEqual([
+			'FLAG',
+			' helper(a, b)',
+		])
+	})
+
+	it('calls holder and context tools and drives ContextFixture routes over an in-process MCP pair', async () => {
+		const fixture = new ContextFixture()
+		await fixture.start()
+		const calls: Array<{
+			readonly name: string
+			readonly args: Readonly<Record<string, unknown>>
+		}> = []
+		const tools = createToolManager()
+		tools.add(
+			createTool({
+				name: 'acquire',
+				description: 'Acquires a holder',
+				parameters: { type: 'object', properties: { purpose: { type: 'string' } } },
+				execute: async (args) => {
+					calls.push({ name: 'acquire', args })
+					return { holder: 'holder-1' }
+				},
+			}),
+		)
+		tools.add(
+			createTool({
+				name: 'execute',
+				description: 'Executes a holder tool',
+				parameters: {
+					type: 'object',
+					properties: {
+						holder: { type: 'string' },
+						name: { type: 'string' },
+						arguments: { type: 'object' },
+					},
+				},
+				execute: async (args) => {
+					calls.push({ name: 'execute', args })
+					if (
+						args['name'] === 'navigate' &&
+						typeof args['arguments'] === 'object' &&
+						args['arguments'] !== null
+					) {
+						const targetUrl = String(Reflect.get(args['arguments'], 'url'))
+						const ticket = new URL(targetUrl).searchParams.get('ticket')
+						if (ticket !== null) await fetch(`${fixture.url}/ready/${ticket}`)
+						return 'navigated'
+					}
+					if (args['name'] === 'read') return 'page {"cookie":"ok"} end'
+					return 'executed'
+				},
+			}),
+		)
+		for (const name of ['record', 'navigate', 'save', 'read'] as const) {
+			tools.add(
+				createTool({
+					name,
+					description: `Direct ${name}`,
+					parameters: { type: 'object', properties: {} },
+					execute: async (args) => {
+						calls.push({ name, args })
+						return name === 'read' ? 'page {"cookie":"direct"} end' : `direct:${name}`
+					},
+				}),
+			)
+		}
+		const server = createMCPServer({
+			identity: { name: 'setup-services-test', version: '1' },
+			tools,
+		})
+		const legacy = createMCPLegacy(server)
+		const emitter = new Emitter<MCPMessageTransportEventMap>()
+		const client = createMCPClient({
+			identity: { name: 'holder-test', version: '1' },
+			transport: {
+				emitter,
+				session: undefined,
+				duplex: true,
+				start: async () => undefined,
+				close: async () => undefined,
+				send: async (message) => {
+					for (const invocation of 'method' in message ? [message] : []) {
+						const reply = await legacy.dispatch(invocation)
+						for (const response of reply !== undefined && 'jsonrpc' in reply ? [reply] : [])
+							emitter.emit('message', response)
+					}
+				},
+			},
+		})
+		try {
+			await client.connect()
+			expect(await acquireHolder(client, 'test hold')).toBe('holder-1')
+			expect(await callHolderServer(client, 'read', { from: 1 })).toBe(
+				'page {"cookie":"direct"} end',
+			)
+			expect(await callContextTool(client, 'holder-1', 'read', { from: 1 })).toBe(
+				'page {"cookie":"ok"} end',
+			)
+			await recordHolderJourney(client, 'flow-a', `${fixture.url}/`)
+			await recordHolderJourney(client, 'flow-b', `${fixture.url}/`, 'holder-1')
+			expect(calls.some((entry) => entry.name === 'save')).toBe(true)
+			expect(calls.some((entry) => entry.name === 'execute')).toBe(true)
+
+			const state = await fixture.read(client, 'holder-1')
+			expect(state.state).toEqual({ cookie: 'ok' })
+			const cached = await fetch(`${fixture.url}/cached/item`)
+			expect(await cached.text()).toBe('Cached context response')
+			expect(fixture.count('/cached/item')).toBe(1)
+			const [b1, b2] = await Promise.all([
+				fetch(`${fixture.url}/barrier/two`),
+				fetch(`${fixture.url}/barrier/two`),
+			])
+			expect(await b1.text()).toBe('Both holders are busy')
+			expect(await b2.text()).toBe('Both holders are busy')
+			expect(await (await fetch(`${fixture.url}/worker.js`)).text()).toContain('skipWaiting')
+			expect(await (await fetch(`${fixture.url}/download/payload`)).text()).toBe('payload')
+			expect(await (await fetch(`${fixture.url}/`)).text()).toContain('<!doctype html>')
+		} finally {
+			await fixture.destroy()
+			await client.disconnect()
+		}
+	})
+
+	it('locates, inspects, and completes downloads against a holder profile backed by CDPTestServer', async () => {
+		const scratch = createScratch()
+		const peer = await createCDPTestServer()
+		const profile = scratch.ensure('.profiles/holder-profile')
+		writeFileSync(
+			join(profile, 'browse.json'),
+			JSON.stringify({
+				pid: process.pid,
+				endpoint: `ws://127.0.0.1:${peer.port}/devtools/browser/holder-1`,
+			}),
+		)
+		const targetUrl = 'https://holder.example.test/'
+		peer.script('Target.getTargets', {
+			targetInfos: [{ targetId: 'target-1', browserContextId: 'ctx-1', url: targetUrl }],
+		})
+		peer.script('Target.attachToTarget', { sessionId: 'dl-session' })
+		peer.script('Page.enable', {})
+		const tools = createToolManager()
+		tools.add(
+			createTool({
+				name: 'read',
+				description: 'Reads page',
+				parameters: { type: 'object', properties: {} },
+				execute: async () => '1: link "Download context file" [ref=e5] /download/mark',
+			}),
+		)
+		tools.add(
+			createTool({
+				name: 'click',
+				description: 'Clicks link',
+				parameters: { type: 'object', properties: { ref: { type: 'string' } } },
+				execute: async () => {
+					const downloads = scratch.ensure('.profiles/holder-profile/contexts/ctx-1/downloads')
+					writeFileSync(join(downloads, 'context.txt'), 'marker-ok')
+					peer.event('Page.downloadProgress', { state: 'completed' }, 'dl-session')
+					return 'Downloaded'
+				},
+			}),
+		)
+		const server = createMCPServer({
+			identity: { name: 'setup-services-test', version: '1' },
+			tools,
+		})
+		const legacy = createMCPLegacy(server)
+		const emitter = new Emitter<MCPMessageTransportEventMap>()
+		const client = createMCPClient({
+			identity: { name: 'holder-test', version: '1' },
+			transport: {
+				emitter,
+				session: undefined,
+				duplex: true,
+				start: async () => undefined,
+				close: async () => undefined,
+				send: async (message) => {
+					for (const invocation of 'method' in message ? [message] : []) {
+						const reply = await legacy.dispatch(invocation)
+						for (const response of reply !== undefined && 'jsonrpc' in reply ? [reply] : [])
+							emitter.emit('message', response)
+					}
+				},
+			},
+		})
+		try {
+			await client.connect()
+			const found = await findHolderProfile(scratch.path, targetUrl)
+			expect(found.profile).toBe(profile)
+			const observer = await inspectHolderContext(scratch.path, targetUrl)
+			try {
+				expect(observer.context).toBe('ctx-1')
+				expect(observer.target).toBe('target-1')
+				const downloaded = await downloadContextFile(
+					client,
+					undefined,
+					profile,
+					'marker-ok',
+					observer.target,
+				)
+				expect(readFileSync(downloaded, 'utf8')).toBe('marker-ok')
+			} finally {
+				await observer.client.close()
+			}
+		} finally {
+			await client.disconnect()
+			await peer.close()
+			scratch.destroy()
+		}
+	})
+
+	it('opens the built holder server when build artifacts and a system browser exist', async (context) => {
+		const built = fileURLToPath(new URL('../dist/bin/main.js', import.meta.url))
+		const hasBrowser =
+			readdirSync('.').includes('dist') && attempt(() => requireSystemBrowser()).success
+		context.skip(
+			!hasBrowser,
+			`Built ${built} or system browser unavailable during isolated setup run`,
+		)
+		const scratch = createScratch()
+		const opened = await openHolderServer(scratch.path, 1)
+		try {
+			expect(await callHolderServer(opened.client, 'read', { from: 1 })).toContain('about:blank')
+		} finally {
+			await opened.client.disconnect()
+			scratch.destroy()
+		}
+	})
+})

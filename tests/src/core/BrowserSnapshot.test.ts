@@ -216,7 +216,7 @@ describe('BrowserSnapshot', () => {
 		expect(rehydrated).toBeInstanceOf(BrowserSnapshot)
 	})
 
-	it('defensively copies and freezes input arrays', () => {
+	it('copies and freezes input arrays defensively', () => {
 		const input = readBrowserSnapshot(createDOMSnapshotResult(), ['color'])
 		const document = input.documents[0]
 		if (document === undefined) throw new Error('Snapshot fixture is malformed')

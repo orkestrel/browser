@@ -179,7 +179,7 @@ describe('BrowserRecorder', () => {
 		await toolset.destroy()
 	})
 
-	it('journey start: records the opener click after settlement moves the view to the popup', async () => {
+	it('`journey.start` records the opener click after settlement moves the view to the popup', async () => {
 		const fixture = await createBrowserPopupFixture()
 		const toolset = createBrowserToolset(fixture.page)
 		const recorder = new BrowserRecorder(toolset)
@@ -289,13 +289,15 @@ describe('BrowserRecorder', () => {
 			const recorder = new BrowserRecorder(toolset)
 			await recorder.start()
 			toolset.emitter.emit('action', createBrowserActionFixture({ outcome: 'interrupted' }))
-			if (next !== 'stop')
-				toolset.emitter.emit(
-					'action',
-					createBrowserActionFixture(
-						next === 'refused' ? { outcome: 'refused' } : { action: next },
-					),
-				)
+			for (const event of next === 'stop'
+				? []
+				: [
+						createBrowserActionFixture(
+							next === 'refused' ? { outcome: 'refused' } : { action: next },
+						),
+					]) {
+				toolset.emitter.emit('action', event)
+			}
 			const steps = await recorder.stop()
 			expect(steps[0]).toMatchObject({ id: 's1', action: 'unresolved', gap: 'interrupted click' })
 			expect(steps.length).toBe(next === 'click' ? 2 : 1)
@@ -439,8 +441,8 @@ describe('BrowserRecorder', () => {
 		expect(recorder.steps()).toEqual([])
 		await recorder.start()
 		toolset.emitter.emit('action', createBrowserActionFixture())
-		const snapshot = recorder.steps()[0]
-		if (snapshot !== undefined) Reflect.set(snapshot, 'action', 'mutated')
+		const snapshot = requireValue(recorder.steps()[0])
+		Reflect.set(snapshot, 'action', 'mutated')
 		expect((await recorder.stop())[0]?.action).toBe('click')
 		expect(recorder.active).toBe(false)
 		toolset.emitter.emit('action', createBrowserActionFixture())

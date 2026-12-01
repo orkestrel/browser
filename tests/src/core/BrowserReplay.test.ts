@@ -40,7 +40,7 @@ import {
 } from '../../setup.js'
 
 describe('BrowserReplay', () => {
-	it('journey start: navigates from another page and waits for load before resolving s1', async () => {
+	it('`journey.start` navigates from another page and waits for load before resolving s1', async () => {
 		const fixture = await createBrowserElementFixture({
 			local: true,
 			evaluation: (message) =>
@@ -101,7 +101,7 @@ describe('BrowserReplay', () => {
 			await fixture.client.close()
 		}
 	})
-	it('journey start: replays in place when the tab is already on the start page', async () => {
+	it('`journey.start` replays in place when the tab is already on the start page', async () => {
 		const fixture = await createBrowserElementFixture({
 			local: true,
 			evaluation: (message) =>
@@ -129,7 +129,7 @@ describe('BrowserReplay', () => {
 			await fixture.client.close()
 		}
 	})
-	it('journey start: a failed load stops before s1 and persists the navigation failure', async () => {
+	it('`journey.start` stops before s1 on a failed load and persists the navigation failure', async () => {
 		const fixture = await createBrowserElementFixture()
 		const toolset = createBrowserToolset(fixture.page)
 		const runs = new MemoryBrowserRunStore()
@@ -153,7 +153,7 @@ describe('BrowserReplay', () => {
 			await fixture.client.close()
 		}
 	})
-	it('journey start: enforces the toolset schemes before s1', async () => {
+	it('`journey.start` enforces the toolset schemes before s1', async () => {
 		const fixture = await createBrowserElementFixture()
 		const toolset = createBrowserToolset(fixture.page, { schemes: ['https:'] })
 		const journey = { ...createBrowserJourneyFixture(), start: 'http://example.test/' }
@@ -173,7 +173,7 @@ describe('BrowserReplay', () => {
 			await fixture.client.close()
 		}
 	})
-	it('journey start: an older file loads and replays on the current page', async () => {
+	it('`journey.start` loads an older file and replays on the current page', async () => {
 		const stored: unknown = JSON.parse(BROWSER_LEGACY_JOURNEY_JSON)
 		const journey = requireValue(parseBrowserJourney(readProperty(stored, 'journey')))
 		const view = createBrowserViewDouble()
@@ -1119,7 +1119,7 @@ describe('BrowserReplay', () => {
 		}
 	})
 
-	it('neither observes nor captures an untrusted view that declares the capture capability', async () => {
+	it('never observes or captures an untrusted view that declares the capture capability', async () => {
 		const base = createBrowserViewDouble()
 		const emitter = new Emitter<BrowserViewEventMap>()
 		const screenshots = createRecorder<readonly [BrowserScreenshotOptions | undefined]>()

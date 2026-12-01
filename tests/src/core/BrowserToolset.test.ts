@@ -189,7 +189,7 @@ describe('BrowserToolset', () => {
 		}
 	})
 
-	it('small copy: advertises click, type, and the words to enter exactly', () => {
+	it('advertises click, type, and the words to enter exactly', () => {
 		expect
 			.soft(BROWSER_TOOL_COPY.click.description)
 			.toBe('Clicks the referenced element, settles its action, and returns the page.')
@@ -205,7 +205,7 @@ describe('BrowserToolset', () => {
 			),
 		).toBe('The text to type or the option to choose.')
 	})
-	it('small copy: type refusal names one field, two fields in view order, or click with no fields', async () => {
+	it('names one field, two fields in view order, or click with no fields in type refusals', async () => {
 		const count = new BrowserFixtureValue(2)
 		const fixture = await createBrowserElementFixture({
 			local: true,
@@ -262,7 +262,7 @@ describe('BrowserToolset', () => {
 			await fixture.client.close()
 		}
 	})
-	it('stable links: carries listed links and names a gone reference while preserving unknown refusals', async () => {
+	it('carries listed links and names a gone reference while preserving unknown refusals', async () => {
 		const navigated = new BrowserFixtureValue(false)
 		const fixture = await createBrowserElementFixture({
 			local: true,
@@ -306,7 +306,7 @@ describe('BrowserToolset', () => {
 			await fixture.client.close()
 		}
 	})
-	it('small refusals: read requires from and parses decimal coordinates', async () => {
+	it('requires from and parses decimal coordinates in read', async () => {
 		const fixture = await createBrowserElementFixture()
 		const toolset = createBrowserToolset(fixture.page)
 		try {
@@ -334,7 +334,7 @@ describe('BrowserToolset', () => {
 			await fixture.client.close()
 		}
 	})
-	it('small refusals: definitions require read from and retain the journeys default', () => {
+	it('requires read from and retains the journeys default in tool definitions', () => {
 		for (const name of ['read', 'journeys'] as const) {
 			const definition = BROWSER_TOOL_COPY[name]
 			expect(readProperty(definition.parameters, 'required')).toEqual(

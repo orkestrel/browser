@@ -101,7 +101,7 @@ describe('isBrowserPage', () => {
 		'recorder',
 		'destroy',
 		'close',
-	])('does not require the unused capability %s', async (hidden) => {
+	])('ignores the unused capability %s', async (hidden) => {
 		const fixture = await createBrowserElementFixture()
 		try {
 			expect(
@@ -120,10 +120,9 @@ describe('isBrowserPage', () => {
 		async (operation) => {
 			const fixture = await createBrowserElementFixture()
 			try {
-				if (operation === 'close') {
-					replyOk(fixture.transport, 'Target.closeTarget')
-					await fixture.page.close()
-				} else await fixture.client.close()
+				await (operation === 'close'
+					? (replyOk(fixture.transport, 'Target.closeTarget'), fixture.page.close())
+					: fixture.client.close())
 				const before = fixture.transport.sent.length
 				expect(isBrowserPage(fixture.page)).toBe(true)
 				expect(fixture.transport.sent.length).toBe(before)
@@ -174,7 +173,7 @@ describe('isBrowserPage', () => {
 })
 
 describe('journey validators', () => {
-	it('journey start: accepts format 1 with or without a string start and refuses other values', () => {
+	it('`journey.start` accepts format 1 with or without a string start and refuses other values', () => {
 		expect(() => validateBrowserJourney(BROWSER_JOURNEY_FIXTURE)).not.toThrow()
 		expect(() =>
 			validateBrowserJourney({ ...BROWSER_JOURNEY_FIXTURE, start: 'https://shop.example.test/' }),

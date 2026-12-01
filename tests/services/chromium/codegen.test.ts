@@ -7,14 +7,14 @@ import { createRecorder, createTeardown, requireValue, waitForCondition } from '
 import { createLoopback } from '@orkestrel/test/server'
 import { BrowserContext, createCDPClient } from '@src/core'
 import { createBrowser, createWebSocketCDPTransport } from '@src/server'
-import { createTempDirectory, reservePort } from '../setupServer.js'
-import { requireSystemBrowser, SERVICE_BROWSER_ARGS } from '../setupService.js'
+import { createTempDirectory, reservePort } from '../../setupServer.js'
+import { requireSystemBrowser, SERVICE_BROWSER_ARGS } from '../../setupServices.js'
 import {
 	BrowserFixtureValue,
 	BROWSER_CODEGEN_FIXTURE,
 	BROWSER_CODEGEN_ORACLE,
 	projectCodegenOracle,
-} from '../setup.js'
+} from '../../setup.js'
 
 describe('claim 12: page recorder against the fixture event log', () => {
 	const cleanup = createTeardown()

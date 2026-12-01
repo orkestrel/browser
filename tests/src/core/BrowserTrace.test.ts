@@ -280,7 +280,7 @@ describe('BrowserTracing', () => {
 		expect(tracing.active).toBe(false)
 	})
 
-	it('destroy stops an active trace and is a no-op otherwise', async () => {
+	it('stops an active trace on destroy and is a no-op otherwise', async () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'Tracing.start')
 		replyOk(transport, 'Tracing.end')

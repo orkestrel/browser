@@ -196,7 +196,7 @@ describe('BrowserCoverage', () => {
 		await expect(coverage.stop()).rejects.toSatisfy(isBrowserError)
 	})
 
-	it('destroy stops an active collector and is a no-op otherwise', async () => {
+	it('stops an active collector on destroy and is a no-op otherwise', async () => {
 		const { page, transport } = await createAttachedPage()
 		for (const method of [
 			'Profiler.enable',

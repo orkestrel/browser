@@ -481,7 +481,7 @@ describe('BrowserDOMElementManager', () => {
 	})
 
 	describe('find', () => {
-		it.each(BROWSER_ELEMENT_NAME_CASES)('$title', async ({ query, expected }) => {
+		it.each(BROWSER_ELEMENT_NAME_CASES)('matches $title', async ({ query, expected }) => {
 			const document = await loadProbeDocument(
 				BROWSER_ELEMENT_NAME_FIXTURE.map((name) => `<button>${name}</button>`).join(''),
 			)

@@ -34,6 +34,7 @@ import type {
 	BrowserOutlineOptions,
 	BrowserContentInterface,
 	BrowserReferenceFunction,
+	BrowserTool,
 	BrowserViewInterface,
 	BrowserToolsetInterface,
 	BrowserToolSourceEventMap,
@@ -49,25 +50,42 @@ import type {
 } from '@src/core'
 import type { JSONValue } from '@orkestrel/contract'
 import type { EmitterInterface } from '@orkestrel/emitter'
-import type { RecorderInterface } from '@orkestrel/test'
+import type {
+	Matrix,
+	MatrixCase,
+	MatrixSubject,
+	RecorderInterface,
+	StateScenario,
+	StateTransition,
+} from '@orkestrel/test'
 import { BrowserPage } from '../src/core/BrowserPage.js'
 import {
 	renderBrowserOutline,
 	BROWSER_CODEGEN_SOURCE,
 	BrowserError,
 	BrowserToolset,
+	MemoryBrowserJourneyStore,
 	MemoryBrowserRunStore,
 	compileSubmitObserverExpression,
 	compileReadFunction,
 	compileSubmitReadExpression,
 	createBrowserContent,
+	createBrowserToolset,
 	createCDPClient,
+	isBrowserError,
 } from '@src/core'
 import { BrowserNavigationRecord } from '../src/core/BrowserNavigationRecord.js'
-import { attempt, isNumber, isRecord, isString } from '@orkestrel/contract'
+import { attempt, isNumber, isRecord, isString, settle } from '@orkestrel/contract'
 import { Emitter } from '@orkestrel/emitter'
+import type { ToolInterface } from '@orkestrel/tool'
 import { createTool, createToolManager } from '@orkestrel/tool'
-import { createRecorder, requireValue, waitForEvent, waitForAbort } from '@orkestrel/test'
+import {
+	createRecorder,
+	requireValue,
+	traceMatrix,
+	waitForEvent,
+	waitForAbort,
+} from '@orkestrel/test'
 
 /** Owns a fixture value that changes across callbacks of one test. */
 export class BrowserFixtureValue<T> {
@@ -6472,3 +6490,404 @@ export const BROWSER_RUN_STORE_CASES: ReadonlyArray<BrowserStoreCase<BrowserRunS
 			},
 		},
 	])
+
+// === Decision and transition matrix fixtures (CDPClient and tool admission)
+
+/** Lists the verified lifecycle phases of `CDPClient`. */
+export const CDP_CLIENT_STATES: readonly string[] = Object.freeze([
+	'disconnected',
+	'connecting',
+	'connected',
+])
+
+/** Lists the verified operation and transport events of `CDPClient`. */
+export const CDP_CLIENT_EVENTS: readonly string[] = Object.freeze([
+	'connectStart',
+	'startOk',
+	'startFail',
+	'send',
+	'close',
+	'transportClose',
+	'transportError',
+])
+
+/** Grounds `why` prose concepts in `cdp-client.md` against their condition columns. */
+export const CDP_CLIENT_SPOKEN_RULES: ReadonlyArray<
+	readonly [pattern: RegExp, fields: readonly string[]]
+> = Object.freeze([
+	[/\b(?:disconnected|connecting|connected)\b/i, ['from']],
+	[/\b(?:transport|request|startup|cancel|reopen)\b/i, ['event']],
+])
+
+/** Lists the `reserved` axis values for `tool-admission.md`. */
+export const TOOL_ADMISSION_RESERVED: readonly string[] = Object.freeze(['core', 'journey', 'open'])
+
+/** Lists the boolean axis values for `tool-admission.md`. */
+export const TOOL_ADMISSION_BOOLEANS: readonly boolean[] = Object.freeze([true, false])
+
+/** Grounds `why` prose concepts in `tool-admission.md` against their condition columns. */
+export const TOOL_ADMISSION_SPOKEN_RULES: ReadonlyArray<
+	readonly [pattern: RegExp, fields: readonly string[]]
+> = Object.freeze([
+	[/\b(?:reserved|unresolved|core|journey)\b/i, ['reserved']],
+	[/\bheld\b/i, ['held']],
+	[/\bpattern\b/i, ['pattern']],
+	[/\bschema\b/i, ['schema']],
+	[/\bdebugging\b/i, ['debugging']],
+])
+
+/** Holds one live `CDPClient` over a controllable transport pipe for state-transition proofs. */
+export class CDPClientScenarioContext {
+	readonly #emitter = new Emitter<CDPTransportEventMap>()
+	readonly #errorRecorder = createRecorder<[unknown]>()
+	readonly #closeRecorder = createRecorder<[]>()
+	readonly #dropRecorder = createRecorder<[]>()
+	readonly #connectRecorder = createRecorder<[]>()
+	#startGate: PromiseWithResolvers<void> | undefined
+	#failNextStart = false
+	#client: CDPClientInterface
+	#pendingConnect: Promise<void> | undefined
+	#connecting = false
+
+	constructor() {
+		const transport: CDPTransportInterface = {
+			emitter: this.#emitter,
+			start: this.#startTransport.bind(this),
+			send: this.#sendTransport.bind(this),
+			close: this.#closeTransport.bind(this),
+		}
+		this.#client = createCDPClient({
+			transport,
+			on: {
+				connect: this.#connectRecorder.handler,
+				close: this.#closeRecorder.handler,
+				drop: this.#dropRecorder.handler,
+				error: this.#errorRecorder.handler,
+			},
+		})
+	}
+
+	async #startTransport(): Promise<void> {
+		if (this.#failNextStart) {
+			this.#failNextStart = false
+			throw new BrowserError('CONNECTION', 'Transport start refused')
+		}
+		if (this.#startGate !== undefined) {
+			await this.#startGate.promise
+		}
+	}
+
+	async #sendTransport(raw: string): Promise<void> {
+		const parsed: unknown = JSON.parse(raw)
+		if (isRecord(parsed) && isNumber(parsed['id'])) {
+			const reply = JSON.stringify({ id: parsed['id'], result: { product: 'Matrix/1.0' } })
+			queueMicrotask(() => this.#emitter.emit('message', reply))
+		}
+	}
+
+	async #closeTransport(): Promise<void> {
+		this.#emitter.emit('close')
+	}
+
+	readState(): string {
+		if (this.#client.connected) return 'connected'
+		return this.#connecting ? 'connecting' : 'disconnected'
+	}
+
+	async arrange(state: string): Promise<void> {
+		if (state === 'disconnected') return
+		if (state === 'connected') {
+			await this.#client.connect()
+			return
+		}
+		if (state === 'connecting') {
+			this.#startGate = Promise.withResolvers<void>()
+			this.#connecting = true
+			this.#pendingConnect = this.#client.connect().finally(() => {
+				this.#connecting = false
+			})
+			await Promise.resolve()
+			return
+		}
+		throw new Error(`Unsupported CDPClient arrangement state: ${state}`)
+	}
+
+	async dispatch(event: string): Promise<string> {
+		if (event === 'connectStart') {
+			if (this.#connecting && this.#startGate !== undefined) {
+				void this.#client.connect().catch(() => undefined)
+				return 'joined'
+			}
+			if (this.#client.connected) {
+				await this.#client.connect()
+				return 'noOp'
+			}
+			this.#startGate = Promise.withResolvers<void>()
+			this.#connecting = true
+			this.#pendingConnect = this.#client.connect().finally(() => {
+				this.#connecting = false
+			})
+			await Promise.resolve()
+			return 'started'
+		}
+		if (event === 'startOk') {
+			if (this.#connecting && this.#startGate !== undefined) {
+				this.#startGate.resolve()
+				this.#startGate = undefined
+				await Promise.all([this.#pendingConnect])
+				return 'connected'
+			}
+			return 'noOp'
+		}
+		if (event === 'startFail') {
+			if (this.#connecting && this.#startGate !== undefined) {
+				this.#startGate.reject(new BrowserError('CONNECTION', 'Transport start refused'))
+				this.#startGate = undefined
+				await Promise.allSettled([this.#pendingConnect])
+				return 'rejectedTransport'
+			}
+			return 'noOp'
+		}
+		if (event === 'send') {
+			const outcome = await settle(() => this.#client.send('Browser.getVersion'))
+			if (outcome.success) return 'resolved'
+			if (isBrowserError(outcome.error) && outcome.error.code === 'DISCONNECTED')
+				return 'rejectedDisconnected'
+			throw outcome.error
+		}
+		if (event === 'close') {
+			if (this.#connecting && this.#startGate !== undefined) {
+				const closing = this.#client.close()
+				this.#startGate.resolve()
+				this.#startGate = undefined
+				await Promise.allSettled([this.#pendingConnect, closing])
+				return 'closedWhileConnecting'
+			}
+			const wasConnected = this.#client.connected
+			await this.#client.close()
+			return wasConnected ? 'closed' : 'noOp'
+		}
+		if (event === 'transportClose') {
+			if (this.#connecting && this.#startGate !== undefined) {
+				this.#emitter.emit('close')
+				this.#startGate.reject(new BrowserError('CONNECTION', 'Transport closed during startup'))
+				this.#startGate = undefined
+				await Promise.allSettled([this.#pendingConnect])
+				return 'rejectedTransport'
+			}
+			const dropsBefore = this.#dropRecorder.count
+			this.#emitter.emit('close')
+			return this.#dropRecorder.count > dropsBefore ? 'dropped' : 'noOp'
+		}
+		if (event === 'transportError') {
+			if (this.#connecting && this.#startGate !== undefined) {
+				const errorsBefore = this.#errorRecorder.count
+				this.#emitter.emit('error', new Error('startup wire fault'))
+				this.#startGate.reject(new BrowserError('CONNECTION', 'Transport failed during startup'))
+				this.#startGate = undefined
+				await Promise.allSettled([this.#pendingConnect])
+				return this.#errorRecorder.count > errorsBefore ? 'errored' : 'rejectedTransport'
+			}
+			const errorsBefore = this.#errorRecorder.count
+			// Wire once if never connected so disconnected transportError exercises a wired pipe.
+			if (this.#connectRecorder.count === 0 && !this.#client.connected) {
+				await this.#client.connect()
+				await this.#client.close()
+			}
+			this.#emitter.emit('error', new Error('wire fault'))
+			return this.#errorRecorder.count > errorsBefore ? 'errored' : 'noOp'
+		}
+		throw new Error(`Unsupported CDPClient event: ${event}`)
+	}
+
+	async cleanup(): Promise<void> {
+		if (this.#startGate !== undefined) {
+			this.#startGate.reject(new Error('cleanup'))
+			this.#startGate = undefined
+		}
+		await Promise.allSettled([this.#pendingConnect, this.#client.close()])
+	}
+}
+
+/** Creates one fresh `CDPClientScenarioContext` for sequential transition execution. */
+export function createCDPClientScenarioContext(): CDPClientScenarioContext {
+	return new CDPClientScenarioContext()
+}
+
+/** Builds typed `StateTransition` records from the parsed `cdp-client` matrix. */
+export function buildCDPClientTransitions(
+	matrix: Matrix,
+): ReadonlyArray<StateTransition<string, string>> {
+	const transitions: Array<StateTransition<string, string>> = []
+	for (const from of CDP_CLIENT_STATES) {
+		for (const event of CDP_CLIENT_EVENTS) {
+			const trace = traceMatrix(matrix, { from, event }, 'today')
+			const to = trace.outcomes['to']
+			if (!isString(to)) throw new Error(`Missing to outcome for (${from}, ${event})`)
+			transitions.push({ name: `${from} -> ${event} -> ${to}`, from, event, to })
+		}
+	}
+	return transitions
+}
+
+/** Builds executable `StateScenario` rows covering every `(from, event)` pair of `cdp-client`. */
+export function buildCDPClientScenarios(
+	matrix: Matrix,
+): ReadonlyArray<StateScenario<string, string, CDPClientScenarioContext>> {
+	return buildCDPClientTransitions(matrix).map((transition) => ({
+		transition,
+		arrange: async (context) => {
+			await context.arrange(transition.from)
+		},
+		act: async (context) => {
+			await context.dispatch(transition.event)
+		},
+		assert: async (context) => {
+			try {
+				if (context.readState() !== transition.to) {
+					throw new Error(
+						`Expected CDPClient state ${transition.to} after ${transition.name}, got ${context.readState()}`,
+					)
+				}
+			} finally {
+				await context.cleanup()
+			}
+		},
+	}))
+}
+
+/** Collects real `MatrixCase` observations for every `(from, event)` pair of `CDPClient`. */
+export async function collectCDPClientCases(): Promise<readonly MatrixCase[]> {
+	const cases: MatrixCase[] = []
+	for (const from of CDP_CLIENT_STATES) {
+		for (const event of CDP_CLIENT_EVENTS) {
+			const context = createCDPClientScenarioContext()
+			try {
+				await context.arrange(from)
+				const outcome = await context.dispatch(event)
+				const to = context.readState()
+				cases.push({
+					label: `${from}:${event}`,
+					subject: { from, event },
+					observed: { to, outcome },
+				})
+			} finally {
+				await context.cleanup()
+			}
+		}
+	}
+	return cases
+}
+
+/** Builds all valid real combinations of `tool-admission` axes (omitting impossible journey+!pattern). */
+export function buildToolAdmissionSubjects(): readonly MatrixSubject[] {
+	const subjects: MatrixSubject[] = []
+	for (const reserved of TOOL_ADMISSION_RESERVED) {
+		for (const journeys of TOOL_ADMISSION_BOOLEANS) {
+			for (const held of TOOL_ADMISSION_BOOLEANS) {
+				for (const pattern of TOOL_ADMISSION_BOOLEANS) {
+					if (reserved === 'journey' && !pattern) continue
+					for (const schema of TOOL_ADMISSION_BOOLEANS) {
+						for (const debugging of TOOL_ADMISSION_BOOLEANS) {
+							subjects.push({ reserved, journeys, held, pattern, schema, debugging })
+						}
+					}
+				}
+			}
+		}
+	}
+	return subjects
+}
+
+/** Creates a minimal real `BrowserToolSourceInterface` serving one candidate tool. */
+export function createToolAdmissionSource(
+	adopted: ToolInterface,
+	registered: BrowserTool,
+): BrowserToolSourceInterface {
+	const emitter = new Emitter<BrowserToolSourceEventMap>()
+	return {
+		emitter,
+		adopt: async () => [adopted],
+		tools: () => [registered],
+	}
+}
+
+/** Collects real `BrowserToolset` admission/skip observations across every subject. */
+export async function collectToolAdmissionCases(): Promise<readonly MatrixCase[]> {
+	const cases: MatrixCase[] = []
+	for (const subject of buildToolAdmissionSubjects()) {
+		const reserved = String(subject['reserved'])
+		const journeys = subject['journeys'] === true
+		const held = subject['held'] === true
+		const pattern = subject['pattern'] === true
+		const schema = subject['schema'] === true
+		const debugging = subject['debugging'] === true
+		const toolName =
+			reserved === 'core'
+				? 'read'
+				: reserved === 'journey'
+					? 'record'
+					: pattern
+						? 'lookup_item'
+						: 'Bad Name!'
+		const manager = createToolManager()
+		if (held && reserved !== 'core' && !(reserved === 'journey' && journeys)) {
+			manager.add(
+				createTool({
+					name: toolName,
+					description: 'Existing external tool',
+					execute: () => 'held',
+				}),
+			)
+		}
+		const adopted = createTool({
+			name: toolName,
+			description: 'Candidate page tool',
+			execute: () => 'page',
+		})
+		const registered: BrowserTool = {
+			name: toolName,
+			description: 'Candidate page tool',
+			schema: schema
+				? {
+						type: 'object',
+						properties: { query: { type: 'string' } },
+						required: ['query'],
+					}
+				: {
+						type: 'object',
+						properties: { purpose: { type: 'string' } },
+					},
+			annotation: { debugging },
+			frame: 'main',
+			node: undefined,
+		}
+		const source = createToolAdmissionSource(adopted, registered)
+		const view = createBrowserViewDouble()
+		const toolset = createBrowserToolset(view, {
+			tools: manager,
+			...(journeys ? { journeys: { store: new MemoryBrowserJourneyStore() } } : {}),
+			source,
+		})
+		const skips = createRecorder<[name: string, reason: string]>()
+		const admits = createRecorder<[tool: ToolInterface]>()
+		toolset.emitter.on('skip', skips.handler)
+		toolset.emitter.on('adopt', admits.handler)
+		await toolset.start()
+		await toolset.destroy()
+		const skipped = skips.calls.find(([name]) => name === toolName)
+		const decision =
+			skipped !== undefined
+				? 'skip'
+				: admits.calls.some(([tool]) => tool.name === toolName)
+					? 'admit'
+					: 'none'
+		const reason = skipped !== undefined ? skipped[1] : 'admitted'
+		cases.push({
+			label: `${reserved}:${String(journeys)}:${String(held)}:${String(pattern)}:${String(schema)}:${String(debugging)}`,
+			subject,
+			observed: { decision, reason },
+		})
+	}
+	return cases
+}

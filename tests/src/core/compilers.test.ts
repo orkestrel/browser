@@ -129,7 +129,7 @@ describe('compileGuardedEvaluateExpression', () => {
 		expect(() => evaluateJavaScript(wrapped)).toThrow(`${BROWSER_RESULT_LIMIT_SENTINEL_PREFIX}52`)
 	})
 
-	it('does not throw for a non-serializable (undefined) result even over a tiny limit', () => {
+	it('skips throwing for a non-serializable (undefined) result even over a tiny limit', () => {
 		const wrapped = compileGuardedEvaluateExpression('undefined', 0)
 		expect(evaluateJavaScript(wrapped)).toBeUndefined()
 	})
@@ -146,7 +146,7 @@ describe('compileGuardedEvaluateExpression', () => {
 		expect(() => evaluateJavaScript(wrapped)).toThrow(`${BROWSER_RESULT_LIMIT_SENTINEL_PREFIX}52`)
 	})
 
-	it('does not misclassify a page-thrown error whose message merely contains the sentinel-like substring', () => {
+	it('ignores a page-thrown error whose message merely contains the sentinel-like substring', () => {
 		// A page's own error text containing "BROWSER_RESULT_LIMIT: <n>" (the
 		// OLD unanchored substring) must not match the anchored, distinctively
 		// prefixed pattern used to recognize the guard's own throw.

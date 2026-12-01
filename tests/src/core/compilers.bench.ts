@@ -4,7 +4,7 @@ import { requireValue } from '@orkestrel/test'
 import { BROWSER_RESULT_LIMIT, compileReadFunction } from '@src/core'
 import { CAPTURE_INDEXED_WALK, CAPTURE_TABLE_SIZES } from '../../setup.js'
 import { createFixtureServer, requireDocumentBundle } from '../../setupServer.js'
-import { requireSystemBrowser } from '../../setupService.js'
+import { requireSystemBrowser } from '../../setupServices.js'
 
 it('capture sibling traversal against indexed traversal on large data tables', async (context) => {
 	const measurement = context.bench(

@@ -30,13 +30,16 @@ import {
 } from './setupServer.js'
 
 describe('pinned WebMCP conformance', () => {
-	it('redesign fix: service tests keep author evidence capture outside the committed suite', () => {
-		const source = readFileSync(new URL('./service/toolset.test.ts', import.meta.url), 'utf8')
+	it('keeps author evidence capture outside the committed service tests', () => {
+		const source = readFileSync(
+			new URL('./services/chromium/toolset.test.ts', import.meta.url),
+			'utf8',
+		)
 		expect(source).not.toContain('tmp/codex/')
 		expect(source).not.toContain('writeFileSync')
 	})
 	it.each([...WEBMCP_DOMAIN_ROWS, ...WEBMCP_SOURCE_ROWS, ...WEBMCP_WEBREF_ROWS, ...WEBMCP_GAPS])(
-		'$symbol ($ruling)',
+		'matches $symbol ($ruling)',
 		(row) => {
 			expect(
 				readConformanceDrift(row.symbol, row.expected, 'pinned mirror / package model', row.model),
@@ -104,66 +107,63 @@ describe('pinned WebMCP conformance', () => {
 		expect(named).toEqual([...commands, ...events].sort())
 	})
 
-	it.each(WEBMCP_STATUS_ROWS)(
-		'$symbol is parsed and settled by the registry ($ruling)',
-		async (row) => {
+	it.each(WEBMCP_STATUS_ROWS)('parses and settles $symbol ($ruling)', async (row) => {
+		expect(
+			readConformanceDrift(row.symbol, row.expected, 'InvocationStatus', row.model),
+		).toBeUndefined()
+		const fixture = await createBrowserElementFixture({
+			registry: (message) => fixture.transport.reply(message.id, {}),
+		})
+		try {
+			await fixture.page.registry.start()
+			fixture.transport.event('WebMCP.toolsAdded', { tools: [WEBMCP_TOOL] }, 'session-main')
+			replyOk(fixture.transport, 'WebMCP.invokeTool', { invocationId: 'call' })
+			const pending = fixture.page.registry.execute(
+				requireValue(fixture.page.registry.tool('search-cars')),
+				{},
+			)
+			const settled = pending.then(
+				(result) => result.status,
+				(error: unknown) => error,
+			)
+			await waitForCondition('invoke request', () =>
+				fixture.transport.sent.some((message) => message.method === 'WebMCP.invokeTool'),
+			)
+			fixture.transport.event(
+				'WebMCP.toolResponded',
+				{ invocationId: 'call', status: row.symbol, output: 'cars' },
+				'session-main',
+			)
 			expect(
-				readConformanceDrift(row.symbol, row.expected, 'InvocationStatus', row.model),
-			).toBeUndefined()
-			const fixture = await createBrowserElementFixture({
-				registry: (message) => fixture.transport.reply(message.id, {}),
-			})
-			try {
-				await fixture.page.registry.start()
-				fixture.transport.event('WebMCP.toolsAdded', { tools: [WEBMCP_TOOL] }, 'session-main')
-				replyOk(fixture.transport, 'WebMCP.invokeTool', { invocationId: 'call' })
-				const pending = fixture.page.registry.execute(
-					requireValue(fixture.page.registry.tool('search-cars')),
-					{},
-				)
-				const settled = pending.then(
-					(result) => result.status,
-					(error: unknown) => error,
-				)
-				await waitForCondition('invoke request', () =>
-					fixture.transport.sent.some((message) => message.method === 'WebMCP.invokeTool'),
-				)
-				fixture.transport.event(
-					'WebMCP.toolResponded',
-					{ invocationId: 'call', status: row.symbol, output: 'cars' },
-					'session-main',
-				)
-				expect(
-					parseBrowserInvocationResult({ invocationId: 'call', status: row.symbol })?.status,
-				).toBe(row.symbol)
-				expect(await settled).toBe(row.symbol)
-				const adopted = requireValue((await fixture.page.registry.adopt())[0])
-				const execution = Promise.resolve(
-					adopted.execute({ search: 'cars' }, { signal: new AbortController().signal }),
-				).catch((error: unknown) => error)
-				await waitForCondition(
-					'adopted invoke request',
-					() =>
-						fixture.transport.sent.filter((message) => message.method === 'WebMCP.invokeTool')
-							.length === 2,
-				)
-				fixture.transport.event(
-					'WebMCP.toolResponded',
-					{ invocationId: 'call', status: row.symbol, output: 'cars' },
-					'session-main',
-				)
-				const outcome = await execution
-				expect(row.symbol === 'Completed' ? outcome : outcome instanceof Error).toBe(
-					row.symbol === 'Completed' ? 'cars' : true,
-				)
-			} finally {
-				await fixture.client.close()
-			}
-		},
-	)
+				parseBrowserInvocationResult({ invocationId: 'call', status: row.symbol })?.status,
+			).toBe(row.symbol)
+			expect(await settled).toBe(row.symbol)
+			const adopted = requireValue((await fixture.page.registry.adopt())[0])
+			const execution = Promise.resolve(
+				adopted.execute({ search: 'cars' }, { signal: new AbortController().signal }),
+			).catch((error: unknown) => error)
+			await waitForCondition(
+				'adopted invoke request',
+				() =>
+					fixture.transport.sent.filter((message) => message.method === 'WebMCP.invokeTool')
+						.length === 2,
+			)
+			fixture.transport.event(
+				'WebMCP.toolResponded',
+				{ invocationId: 'call', status: row.symbol, output: 'cars' },
+				'session-main',
+			)
+			const outcome = await execution
+			expect(row.symbol === 'Completed' ? outcome : outcome instanceof Error).toBe(
+				row.symbol === 'Completed' ? 'cars' : true,
+			)
+		} finally {
+			await fixture.client.close()
+		}
+	})
 
 	it.each([...WEBMCP_MAPPING_ROWS, ...WEBMCP_SKIP_ROWS])(
-		'$symbol observes the ruled model ($ruling)',
+		'observes the ruled model for $symbol ($ruling)',
 		async (row) => {
 			const observed = { ...row, model: await row.model(row.input) }
 			expect(

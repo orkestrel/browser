@@ -6,7 +6,14 @@ import type { FileHandle } from 'node:fs/promises'
 import type { AsyncHook } from 'node:async_hooks'
 import type { NodeWebSocketInterface } from '@orkestrel/websocket'
 import type { ScratchInterface } from '@orkestrel/test/server'
-import type { RetryOptions, TeardownInterface } from '@orkestrel/test'
+import type {
+	Matrix,
+	MatrixCase,
+	RetryOptions,
+	StateScenario,
+	StateTransition,
+	TeardownInterface,
+} from '@orkestrel/test'
 import type { MCPTransportInterface } from '@orkestrel/mcp'
 import type {
 	BrowserToolsetReason,
@@ -35,7 +42,12 @@ import { addAbortListener } from 'node:events'
 import { createServer } from 'node:http'
 import { createInterface } from 'node:readline'
 import { PassThrough, Writable } from 'node:stream'
-import { createBrowserMCPServer, formatBrowserLockEntry, parseBrowserLockEntry } from '@src/server'
+import {
+	createBrowser,
+	createBrowserMCPServer,
+	formatBrowserLockEntry,
+	parseBrowserLockEntry,
+} from '@src/server'
 import { createConnection, createServer as createNetServer } from 'node:net'
 import { constants, existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { open, mkdir, writeFile, unlink, rmdir } from 'node:fs/promises'
@@ -55,6 +67,7 @@ import {
 	isString,
 	parseArray,
 	parseJSON,
+	settle,
 } from '@orkestrel/contract'
 import {
 	createNodeWebSocket,
@@ -73,11 +86,14 @@ import {
 import {
 	createRecorder,
 	createTeardown,
+	parseMatrix,
 	requireValue,
 	retryUntil,
+	traceMatrix,
 	waitForCondition,
 	waitForEvent,
 } from '@orkestrel/test'
+import { isBrowserError } from '@src/core'
 import { Emitter } from '@orkestrel/emitter'
 import {
 	BrowserContext,
@@ -4502,3 +4518,357 @@ console.log(JSON.stringify({
 		},
 	},
 ])
+
+// === Decision and transition matrix fixtures (Browser lifecycle and matrix reader)
+
+const MATRIX_DIRECTORY = fileURLToPath(new URL('fixtures/matrices', import.meta.url))
+
+/** Lists the verified lifecycle phases of `Browser`. */
+export const BROWSER_LIFECYCLE_STATES: readonly string[] = Object.freeze([
+	'idle',
+	'connectedAttached',
+	'connectedOwned',
+	'disconnectedResumable',
+	'disconnectedDetached',
+	'errorDetached',
+	'errorResumable',
+	'destroyed',
+])
+
+/** Lists the verified lifecycle operations and loss triggers of `Browser`. */
+export const BROWSER_LIFECYCLE_EVENTS: readonly string[] = Object.freeze([
+	'connectOk',
+	'connectFail',
+	'adopt',
+	'ping',
+	'disconnect',
+	'transportLoss',
+	'destroy',
+	'close',
+])
+
+/** Grounds `why` prose concepts in `browser.md` against their condition columns. */
+export const BROWSER_LIFECYCLE_SPOKEN_RULES: ReadonlyArray<
+	readonly [pattern: RegExp, fields: readonly string[]]
+> = Object.freeze([
+	[
+		/\b(?:idle|connectedAttached|connectedOwned|disconnectedResumable|disconnectedDetached|errorDetached|errorResumable|destroyed)\b/i,
+		['from'],
+	],
+	[/\b(?:connect|adopt|ping|disconnect|transport|destroy|close|reopen|reconnect)\b/i, ['event']],
+])
+
+/** Reads and parses one Markdown matrix document under `tests/fixtures/matrices/`. */
+export function readBrowserMatrix(scope: string): Matrix {
+	return parseMatrix(scope, readFileSync(join(MATRIX_DIRECTORY, `${scope}.md`), 'utf8'))
+}
+
+/** Clones a matrix markdown file with raw rule lines appended (and optional row ids dropped) for negative controls. */
+export function appendRawBrowserMatrixRow(
+	scope: string,
+	rawLine: string,
+	dropIds: readonly string[] = [],
+): Matrix {
+	const raw = readFileSync(join(MATRIX_DIRECTORY, `${scope}.md`), 'utf8').trimEnd()
+	const lines =
+		dropIds.length === 0
+			? raw.split(/\r?\n/u)
+			: raw.split(/\r?\n/u).filter((line) => !dropIds.some((id) => line.includes(`| ${id} `)))
+	return parseMatrix(scope, `${lines.join('\n')}\n${rawLine}\n`)
+}
+
+/** Holds one real `Browser`, real `CDPTestServer`, and real `TCPProxy` for transition proofs. */
+export class BrowserScenarioContext {
+	readonly #server: CDPTestServerInterface
+	readonly #proxy: TCPProxyInterface
+	readonly #errors = createRecorder<[unknown]>()
+	readonly #disconnects = createRecorder<[]>()
+	readonly #destroys = createRecorder<[]>()
+	#proxyRunning = false
+	#browser: BrowserInterface
+	#destroyed = false
+
+	constructor(server: CDPTestServerInterface, proxy: TCPProxyInterface, proxyPort: number) {
+		this.#server = server
+		this.#proxy = proxy
+		this.#server.script('Browser.getVersion', () => ({ product: 'Matrix/1.0' }))
+		this.#server.script('Browser.close', () => ({}))
+		this.#browser = createBrowser({
+			cdp: { endpoint: `ws://127.0.0.1:${proxyPort}/cdp` },
+			timeout: 3000,
+			on: {
+				error: this.#errors.handler,
+				disconnect: this.#disconnects.handler,
+				destroy: this.#destroys.handler,
+			},
+		})
+	}
+
+	readState(): string {
+		if (this.#destroyed) return 'destroyed'
+		if (this.#browser.status === 'idle') return 'idle'
+		if (this.#browser.status === 'connected') {
+			return this.#browser.owned === true ? 'connectedOwned' : 'connectedAttached'
+		}
+		if (this.#browser.status === 'disconnected') {
+			return this.#browser.owned === true && this.#browser.endpoint !== undefined
+				? 'disconnectedResumable'
+				: 'disconnectedDetached'
+		}
+		if (this.#browser.status === 'error') {
+			return this.#browser.owned === true && this.#browser.endpoint !== undefined
+				? 'errorResumable'
+				: 'errorDetached'
+		}
+		return this.#browser.status
+	}
+
+	async arrange(state: string): Promise<void> {
+		if (state === 'idle') return
+		if (state === 'connectedAttached') {
+			await this.#ensureProxy()
+			await this.#browser.connect()
+			return
+		}
+		if (state === 'connectedOwned') {
+			await this.#ensureProxy()
+			await this.#browser.connect()
+			this.#browser.adopt()
+			return
+		}
+		if (state === 'disconnectedResumable') {
+			await this.#ensureProxy()
+			await this.#browser.connect()
+			this.#browser.adopt()
+			await this.#browser.disconnect()
+			return
+		}
+		if (state === 'disconnectedDetached') {
+			await this.#ensureProxy()
+			await this.#browser.connect()
+			await this.#browser.disconnect()
+			return
+		}
+		if (state === 'errorDetached') {
+			const outcome = await settle(() => this.#browser.connect())
+			if (outcome.success) throw new Error('Expected arrangement connect to fail')
+			return
+		}
+		if (state === 'errorResumable') {
+			await this.#ensureProxy()
+			await this.#browser.connect()
+			this.#browser.adopt()
+			await this.#browser.disconnect()
+			await this.#stopProxy()
+			const outcome = await settle(() => this.#browser.connect())
+			if (outcome.success) throw new Error('Expected resumable arrangement connect to fail')
+			return
+		}
+		if (state === 'destroyed') {
+			await this.#browser.destroy()
+			this.#destroyed = true
+			return
+		}
+		throw new Error(`Unsupported Browser arrangement state: ${state}`)
+	}
+
+	async dispatch(event: string): Promise<string> {
+		if (event === 'connectOk') {
+			const wasConnected = this.#browser.status === 'connected'
+			if (!wasConnected && !this.#destroyed) await this.#ensureProxy()
+			const outcome = await settle(() => this.#browser.connect())
+			if (outcome.success) return wasConnected ? 'noOp' : 'connected'
+			if (isBrowserError(outcome.error) && outcome.error.code === 'CLOSED') return 'rejectedClosed'
+			throw outcome.error
+		}
+		if (event === 'connectFail') {
+			if (this.#browser.status === 'connected') {
+				await this.#browser.connect()
+				return 'noOp'
+			}
+			await this.#stopProxy()
+			const outcome = await settle(() => this.#browser.connect())
+			if (outcome.success) throw new Error('Expected connectFail to reject')
+			if (isBrowserError(outcome.error) && outcome.error.code === 'CLOSED') return 'rejectedClosed'
+			if (isBrowserError(outcome.error) && outcome.error.code === 'CONNECTION') {
+				return 'rejectedConnection'
+			}
+			throw outcome.error
+		}
+		if (event === 'adopt') {
+			const outcome = attempt(() => this.#browser.adopt())
+			if (outcome.success) return 'adopted'
+			if (isBrowserError(outcome.error) && outcome.error.code === 'CLOSED') return 'rejectedClosed'
+			if (isBrowserError(outcome.error) && outcome.error.code === 'DISCONNECTED') {
+				return 'rejectedDisconnected'
+			}
+			throw outcome.error
+		}
+		if (event === 'ping') {
+			const outcome = await settle(() => this.#browser.ping())
+			if (outcome.success) return 'resolved'
+			if (isBrowserError(outcome.error) && outcome.error.code === 'CLOSED') return 'rejectedClosed'
+			if (isBrowserError(outcome.error) && outcome.error.code === 'DISCONNECTED') {
+				return 'rejectedDisconnected'
+			}
+			throw outcome.error
+		}
+		if (event === 'disconnect') {
+			const wasConnected = this.#browser.status === 'connected'
+			await this.#browser.disconnect()
+			return wasConnected ? 'disconnected' : 'noOp'
+		}
+		if (event === 'transportLoss') {
+			if (this.#browser.status !== 'connected') {
+				return 'noOp'
+			}
+			const dropsBefore = this.#disconnects.count
+			await this.#stopProxy()
+			await waitForCondition(
+				'Browser transitions to disconnected after transport loss',
+				() => this.#disconnects.count > dropsBefore && this.#browser.status === 'disconnected',
+				{ budget: 3000 },
+			)
+			return 'dropped'
+		}
+		if (event === 'destroy') {
+			const alreadyDestroyed = this.#destroyed
+			await this.#browser.destroy()
+			this.#destroyed = true
+			return alreadyDestroyed ? 'noOp' : 'destroyed'
+		}
+		if (event === 'close') {
+			const alreadyDestroyed = this.#destroyed
+			if (!alreadyDestroyed && this.#browser.status === 'connected') await this.#ensureProxy()
+			await this.#browser.close()
+			this.#destroyed = true
+			return alreadyDestroyed ? 'noOp' : 'destroyed'
+		}
+		throw new Error(`Unsupported Browser event: ${event}`)
+	}
+
+	async cleanup(): Promise<void> {
+		await this.#browser.destroy().catch(() => undefined)
+		await this.#stopProxy()
+		await this.#server.close()
+	}
+
+	async #ensureProxy(): Promise<void> {
+		if (this.#proxyRunning) return
+		await this.#proxy.start('127.0.0.1', this.#server.port)
+		this.#proxyRunning = true
+	}
+
+	async #stopProxy(): Promise<void> {
+		if (!this.#proxyRunning) return
+		await this.#proxy.stop()
+		this.#proxyRunning = false
+	}
+}
+
+/** Creates one fresh `BrowserScenarioContext` backed by a real CDP server and TCP proxy. */
+export async function createBrowserScenarioContext(): Promise<BrowserScenarioContext> {
+	const server = await createCDPTestServer()
+	const port = await reservePort()
+	const proxy = createTCPProxy(port)
+	return new BrowserScenarioContext(server, proxy, port)
+}
+
+/** Builds typed `StateTransition` records from the parsed `browser` matrix. */
+export function buildBrowserTransitions(
+	matrix: Matrix,
+): ReadonlyArray<StateTransition<string, string>> {
+	const transitions: Array<StateTransition<string, string>> = []
+	for (const from of BROWSER_LIFECYCLE_STATES) {
+		for (const event of BROWSER_LIFECYCLE_EVENTS) {
+			const trace = traceMatrix(matrix, { from, event }, 'today')
+			const to = trace.outcomes['to']
+			if (!isString(to)) throw new Error(`Missing to outcome for (${from}, ${event})`)
+			transitions.push({ name: `${from} -> ${event} -> ${to}`, from, event, to })
+		}
+	}
+	return transitions
+}
+
+/** Builds executable `StateScenario` rows covering every `(from, event)` pair of `browser`. */
+export function buildBrowserScenarios(
+	matrix: Matrix,
+): ReadonlyArray<StateScenario<string, string, BrowserScenarioContext>> {
+	return buildBrowserTransitions(matrix).map((transition) => ({
+		transition,
+		arrange: async (context) => {
+			await context.arrange(transition.from)
+		},
+		act: async (context) => {
+			await context.dispatch(transition.event)
+		},
+		assert: async (context) => {
+			try {
+				if (context.readState() !== transition.to) {
+					throw new Error(
+						`Expected Browser state ${transition.to} after ${transition.name}, got ${context.readState()}`,
+					)
+				}
+			} finally {
+				await context.cleanup()
+			}
+		},
+	}))
+}
+
+/** Collects real `MatrixCase` observations for every `(from, event)` pair of `Browser`. */
+export async function collectBrowserCases(): Promise<readonly MatrixCase[]> {
+	const cases: MatrixCase[] = []
+	for (const from of BROWSER_LIFECYCLE_STATES) {
+		for (const event of BROWSER_LIFECYCLE_EVENTS) {
+			const context = await createBrowserScenarioContext()
+			try {
+				await context.arrange(from)
+				const outcome = await context.dispatch(event)
+				const to = context.readState()
+				cases.push({
+					label: `${from}:${event}`,
+					subject: { from, event },
+					observed: { to, outcome },
+				})
+			} finally {
+				await context.cleanup()
+			}
+		}
+	}
+	return cases
+}
+
+/** Walks every relative import reachable from the supplied fixture module roots. */
+export async function collectFixtureModuleGraph(roots: readonly string[]): Promise<{
+	readonly visited: ReadonlySet<string>
+	readonly bare: ReadonlySet<string>
+	readonly unserved: readonly string[]
+}> {
+	const pending = [...roots]
+	const visited = new Set<string>()
+	const bare = new Set<string>()
+	const unserved: string[] = []
+	while (true) {
+		const path = pending.pop()
+		if (path === undefined) break
+		if (visited.has(path)) continue
+		visited.add(path)
+		const source = await loadFixtureModule(path)
+		if (source === undefined) {
+			unserved.push(path)
+			continue
+		}
+		for (const match of source.matchAll(
+			/(?:^|\n)\s*(?:import|export)\s[^;]*?from\s*["']([^"']+)["']/g,
+		)) {
+			const specifier = requireValue(match[1])
+			if (specifier.startsWith('.')) {
+				pending.push(new URL(specifier, `http://127.0.0.1${path}`).pathname)
+			} else {
+				bare.add(specifier)
+			}
+		}
+	}
+	return { visited, bare, unserved }
+}

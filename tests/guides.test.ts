@@ -157,7 +157,7 @@ await new GuideCommand({
 	const manifest = parseJSON(requireValue(files['package.json'], 'Missing inventory: package.json'))
 	if (!isRecord(manifest)) throw new Error('Invalid package manifest: package.json')
 	const sources = createSourceManager({ files, modules: MODULES })
-	it('redesign fix: guide framing and refusal and bound prose match the ruled contract', () => {
+	it('matches the ruled contract in guide framing, refusals, and bounds', () => {
 		for (const path of [GUIDE_SPEC, 'src/core/factories.ts']) {
 			expect(files[path]).toContain("The browser's first read of the page:")
 			expect(files[path]).not.toContain('The browser shows this page:')
@@ -166,7 +166,7 @@ await new GuideCommand({
 		expect(files[GUIDE_SPEC]).toContain('120 UTF-16 units')
 		expect(files[GUIDE_SPEC]).toContain('the best match is line M.')
 	})
-	it('redesign fix: the guide element row executes in the documented order', async () => {
+	it('executes the guide element row in the documented order', async () => {
 		const { renderBrowserOutlineRow } = await import('@src/core')
 		const { createBrowserOutlineNodes } = await import('./setup.js')
 		expect(
@@ -183,7 +183,7 @@ await new GuideCommand({
 			'textbox "Name" [ref=e16] value="Ada" [disabled]',
 		)
 	})
-	it('redesign fix: the guide type receipt executes in the documented order', async () => {
+	it('executes the guide type receipt in the documented order', async () => {
 		const { createBrowserElementFixture } = await import('./setup.js')
 		const { createBrowserToolset } = await import('@src/core')
 		expect(files[GUIDE_SPEC]).toContain('`Typed "TEXT" into ROLE "NAME" [ref=REF].`')
@@ -206,7 +206,7 @@ await new GuideCommand({
 			await client.close()
 		}
 	})
-	it('redesign fix: the guide focus receipt executes in the documented order', async () => {
+	it('executes the guide focus receipt in the documented order', async () => {
 		const { createBrowserElementFixture, buildBrowserButtonTree } = await import('./setup.js')
 		const { createBrowserToolset } = await import('@src/core')
 		expect(files[GUIDE_SPEC]).toContain('`Pressed KEY; focus is on ROLE "NAME" [ref=REF].`')
@@ -284,14 +284,14 @@ await new GuideCommand({
 		const markdown = requireValue(files[GUIDE_SPEC]).replaceAll('\r\n', '\n')
 		const core = requireValue(markdown.split('### Core\n')[1]?.split('### Server\n')[0])
 		const protocol = requireValue(core.split('#### Protocol layer\n')[1])
-		for (const symbol of sources.source(PACKAGE_NAME)?.surface() ?? []) {
-			if (
-				symbol.keyword === 'function' &&
+		for (const symbol of (sources.source(PACKAGE_NAME)?.surface() ?? []).filter(
+			(candidate) =>
+				candidate.keyword === 'function' &&
 				/^(?:read|parse|compile)|To(?:Protocol|Params)$|^mediaToFeatures$|^keyToBrowserInput$/u.test(
-					symbol.name,
-				)
-			)
-				expect(protocol, symbol.name).toContain('`' + symbol.name + '`')
+					candidate.name,
+				),
+		)) {
+			expect(protocol, symbol.name).toContain('`' + symbol.name + '`')
 		}
 	})
 
@@ -365,8 +365,9 @@ void [wrapper, origins, isolated, creation, identity]
 				)
 				expect(result.error).toBeUndefined()
 				expect(result.status, result.stdout + result.stderr).toBe(control ? 1 : 0)
-				if (control)
-					expect(result.stdout).toContain("Type 'true' is not assignable to type 'false'")
+				expect(result.stdout).toContain(
+					control ? "Type 'true' is not assignable to type 'false'" : '',
+				)
 			}
 		} finally {
 			scratch.destroy()
@@ -395,12 +396,47 @@ void [wrapper, origins, isolated, creation, identity]
 		}
 	})
 
-	for (const title of [
-		'BrowserNetworkManagerInterface',
-		'BrowserCookieManagerInterface',
-		'BrowserEmulationManagerInterface',
-	]) {
-		it(`executes the complete ${title} fence over the real manager`, async () => {
+	it.each([
+		{
+			title: 'BrowserNetworkManagerInterface',
+			syncEmulation: false,
+			check: (
+				sent: ReadonlyArray<{ readonly method: string; readonly params?: unknown }>,
+				_calls: ReadonlyArray<readonly unknown[]>,
+			) => {
+				expect(
+					sent.filter((message) => message.method === 'Network.setExtraHTTPHeaders').at(-1)?.params,
+				).toEqual({ headers: {} })
+				expect(sent.some((message) => message.method === 'Fetch.disable')).toBe(true)
+			},
+		},
+		{
+			title: 'BrowserCookieManagerInterface',
+			syncEmulation: false,
+			check: (
+				_sent: ReadonlyArray<{ readonly method: string; readonly params?: unknown }>,
+				calls: ReadonlyArray<readonly unknown[]>,
+			) => {
+				expect(calls).toEqual([[[]]])
+			},
+		},
+		{
+			title: 'BrowserEmulationManagerInterface',
+			syncEmulation: true,
+			check: (
+				sent: ReadonlyArray<{ readonly method: string; readonly params?: unknown }>,
+				_calls: ReadonlyArray<readonly unknown[]>,
+			) => {
+				expect(
+					sent
+						.filter((message) => message.method === 'Emulation.setLocaleOverride')
+						.map((message) => message.params),
+				).toEqual([{ locale: 'fr-FR' }, { locale: '' }])
+			},
+		},
+	])(
+		'executes the complete $title fence over the real manager',
+		async ({ title, syncEmulation, check }) => {
 			const { createBrowserContext } = await import('@src/core')
 			const { createBrowserElementFixture, createTarget, replyOk, scriptCDPAttach } =
 				await import('./setup.js')
@@ -410,8 +446,9 @@ void [wrapper, origins, isolated, creation, identity]
 			scriptCDPAttach(fixture.transport)
 			replyOk(fixture.transport, 'Target.detachFromTarget')
 			replyOk(fixture.transport, 'Emulation.setLocaleOverride')
-			if (title === 'BrowserEmulationManagerInterface')
-				await context.sync([createTarget({ id: 'emulated-page' })])
+			await (syncEmulation
+				? context.sync([createTarget({ id: 'emulated-page' })])
+				: Promise.resolve())
 			for (const method of [
 				'Network.enable',
 				'Network.disable',
@@ -433,29 +470,13 @@ void [wrapper, origins, isolated, creation, identity]
 					context,
 					log.handler,
 				)
-				if (title === 'BrowserNetworkManagerInterface') {
-					expect(
-						fixture.transport.sent
-							.filter((message) => message.method === 'Network.setExtraHTTPHeaders')
-							.at(-1)?.params,
-					).toEqual({ headers: {} })
-					expect(fixture.transport.sent.some((message) => message.method === 'Fetch.disable')).toBe(
-						true,
-					)
-				}
-				if (title === 'BrowserCookieManagerInterface') expect(log.calls).toEqual([[[]]])
-				if (title === 'BrowserEmulationManagerInterface')
-					expect(
-						fixture.transport.sent
-							.filter((message) => message.method === 'Emulation.setLocaleOverride')
-							.map((message) => message.params),
-					).toEqual([{ locale: 'fr-FR' }, { locale: '' }])
+				check(fixture.transport.sent, log.calls)
 			} finally {
 				await context.destroy()
 				await fixture.client.close()
 			}
-		})
-	}
+		},
+	)
 
 	it('parses every published TypeScript fence without a syntax error', () => {
 		for (const fence of own.guide.fences()) {
@@ -496,32 +517,30 @@ void [wrapper, origins, isolated, creation, identity]
 
 	// Execute the published helper compositions themselves. The only injected data are the
 	// run artifact and its page text; imported values come from the actual public entry.
-	for (const title of [
+	it.each([
 		'Page helpers',
 		'Journey helpers',
 		'Element and tool helpers',
 		'Protocol decoding',
 		'Narrow a browser error',
 		'Render numbered lines',
-	]) {
-		it(`executes the complete ${title} fence`, async () => {
-			const core = await import('@src/core')
-			const { BROWSER_RUN_FIXTURE } = await import('./setup.js')
-			const fence = requireValue(own.guide.fences().find((entry) => entry.title === title))
-			for (const imported of extractFenceImports(fence.code))
-				expect(imported.specifier).toBe(PACKAGE_NAME)
-			const code = stripTypeScriptTypes(fence.code).replace(FENCE_IMPORT, '')
-			const bindings = {
-				...core,
-				run: BROWSER_RUN_FIXTURE,
-				runFile: JSON.stringify(BROWSER_RUN_FIXTURE),
-				view: 'Page',
-			}
-			await new Function(...Object.keys(bindings), `return (async () => {\n${code}\n})()`)(
-				...Object.values(bindings),
-			)
-		})
-	}
+	])('executes the complete %s fence', async (title) => {
+		const core = await import('@src/core')
+		const { BROWSER_RUN_FIXTURE } = await import('./setup.js')
+		const fence = requireValue(own.guide.fences().find((entry) => entry.title === title))
+		for (const imported of extractFenceImports(fence.code))
+			expect(imported.specifier).toBe(PACKAGE_NAME)
+		const code = stripTypeScriptTypes(fence.code).replace(FENCE_IMPORT, '')
+		const bindings = {
+			...core,
+			run: BROWSER_RUN_FIXTURE,
+			runFile: JSON.stringify(BROWSER_RUN_FIXTURE),
+			view: 'Page',
+		}
+		await new Function(...Object.keys(bindings), `return (async () => {\n${code}\n})()`)(
+			...Object.values(bindings),
+		)
+	})
 
 	it('executes the reading and both memory-store method fences', async () => {
 		const core = await import('@src/core')
@@ -643,7 +662,7 @@ void [wrapper, origins, isolated, creation, identity]
 		})
 		expect(core.isBrowserError(error)).toBe(true)
 		expect(core.isBrowserStepError(error)).toBe(false)
-		if (core.isBrowserError(error)) expect(error.code).toBe('ARGUMENT')
+		expect(core.isBrowserError(error) ? error.code : undefined).toBe('ARGUMENT')
 	})
 
 	it('executes the conditional store, recorder, and manager contracts described by the guide', async () => {
@@ -706,7 +725,7 @@ void [wrapper, origins, isolated, creation, identity]
 		}
 	})
 
-	it('audit repair 8: published examples use addressed read calls and no removed footer constant', async () => {
+	it('uses addressed read calls and no removed footer constant in published examples', async () => {
 		const readme = requireValue(files['README.md'])
 		expect(readme).not.toMatch(/name: '(look|plain)'/)
 		expect(readme).toContain("name: 'read', arguments: { from: 1, search: 'Email' }")
@@ -727,7 +746,7 @@ void [wrapper, origins, isolated, creation, identity]
 			await fixture.client.close()
 		}
 	})
-	it('audit repair 9: guide states the tested placement limits and labels the MCP illustration', async () => {
+	it('states the tested placement limits and labels the MCP illustration in the guide', async () => {
 		const guide = requireValue(files[GUIDE_SPEC])
 		expect(guide).toContain('when no submit event fires or a field is invalid')
 		expect(guide).toContain('unless an adopted page tool takes the name')
@@ -751,7 +770,7 @@ void [wrapper, origins, isolated, creation, identity]
 		expect(findBrowserText([], 'Missing')).toBe(1)
 		expect(renderBrowserFooter(1, 4, 4, 'journeys')).toBe('[lines 1–4 of 4; the whole listing]')
 	})
-	it('audit repair 12: boundBrowserText example states the actual whole-result bound', async () => {
+	it('states the actual whole-result bound in the boundBrowserText example', async () => {
 		const { boundBrowserText } = await import('@src/core')
 		const actual = boundBrowserText('abcdef', 4, 'the rest was cut')
 		expect(actual).toBe('abc…')
@@ -763,7 +782,7 @@ void [wrapper, origins, isolated, creation, identity]
 		)
 	})
 
-	it('manifest lists at least one guide', () => {
+	it('lists at least one guide in the manifest', () => {
 		expect(report.input).toEqual([])
 		expect(rows.length).toBeGreaterThan(0)
 		expect(own.entry.spec).toBe(GUIDE_SPEC)
@@ -1043,7 +1062,7 @@ void [wrapper, origins, isolated, creation, identity]
 			await toolset.destroy()
 		}
 	})
-	it('small refusals: pins recording exits, missing edit names, and coordinate requirements', () => {
+	it('pins recording exits, missing edit names, and coordinate requirements', () => {
 		const guide = requireValue(files[GUIDE_SPEC])
 		for (const text of [
 			"Nothing is recorded for add-kettle yet, and it is still recording. Click and type the flow's steps now, then call save.",
@@ -1062,7 +1081,7 @@ void [wrapper, origins, isolated, creation, identity]
 		])
 			expect(guide).toContain(text)
 	})
-	it('small copy: pins field guidance and the saved-session exit', async () => {
+	it('pins field guidance and the saved-session exit', async () => {
 		const { BROWSER_TOOL_COPY, BROWSER_JOURNEY_SAVE_SAVED_REFUSAL } = await import('@src/core')
 		const guide = requireValue(files[GUIDE_SPEC])
 		expect(BROWSER_TOOL_COPY.click.description).toBe(
@@ -1218,7 +1237,7 @@ void [wrapper, origins, isolated, creation, identity]
 	// of that title and compared with the transcribed constant, and the fence's toolset and seeding
 	// lines run against a real `BrowserPage` over the scripted CDP fixture. The agent half needs a live
 	// model and a package this workspace does not install, and it claims no value.
-	describe(SMALL_MODEL_TITLE, () => {
+	describe('Drive a page with a small model', () => {
 		const fences = own.guide
 			.fences()
 			.filter((fence) => fence.title === SMALL_MODEL_TITLE && fence.language === EXAMPLE_LANGUAGE)
@@ -1467,117 +1486,114 @@ void [wrapper, origins, isolated, creation, identity]
 		expect(overriding).toEqual([])
 	})
 
-	for (const { entry, guide, source } of rows) {
-		describe(`${entry.concept}`, () => {
-			it('uses only listed fence languages', () => {
-				expect(report.fences.filter((finding) => finding.spec === entry.spec)).toEqual([])
-			})
+	describe.each(rows)('$entry.concept', ({ entry, guide, source }) => {
+		it('uses only listed fence languages', () => {
+			expect(report.fences.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		})
 
-			it('extracts a non-empty documented surface', () => {
-				expect(guide.surface().length).toBeGreaterThan(0)
-			})
-			it('re-exports every direct declaration that is not named internal', () => {
-				const stranded = findMissingSymbols(source.exports(), source.surface())
-				expect(stranded.filter((key) => !INTERNAL.includes(key))).toEqual([])
-			})
-			it('names no symbol internal that the barrel already exports', () => {
-				const stranded = findMissingSymbols(source.exports(), source.surface())
-				expect(INTERNAL.filter((key) => !stranded.includes(key))).toEqual([])
-			})
-			it('re-exports only direct declarations', () => {
-				expect(findMissingSymbols(source.surface(), source.exports())).toEqual([])
-			})
-			it('documents every barrel export', () => {
-				expect(findMissingSymbols(source.surface(), guide.surface())).toEqual([])
-			})
-			it('documents only barrel exports', () => {
-				expect(findMissingSymbols(guide.surface(), source.surface())).toEqual([])
-			})
+		it('extracts a non-empty documented surface', () => {
+			expect(guide.surface().length).toBeGreaterThan(0)
+		})
+		it('re-exports every direct declaration that is not named internal', () => {
+			const stranded = findMissingSymbols(source.exports(), source.surface())
+			expect(stranded.filter((key) => !INTERNAL.includes(key))).toEqual([])
+		})
+		it('names no symbol internal that the barrel already exports', () => {
+			const stranded = findMissingSymbols(source.exports(), source.surface())
+			expect(INTERNAL.filter((key) => !stranded.includes(key))).toEqual([])
+		})
+		it('re-exports only direct declarations', () => {
+			expect(findMissingSymbols(source.surface(), source.exports())).toEqual([])
+		})
+		it('documents every barrel export', () => {
+			expect(findMissingSymbols(source.surface(), guide.surface())).toEqual([])
+		})
+		it('documents only barrel exports', () => {
+			expect(findMissingSymbols(guide.surface(), source.surface())).toEqual([])
+		})
 
-			it('exposes no hidden module-scope declarations', () => {
-				expect(source.hidden().map(computeSymbolKey)).toEqual([])
-			})
+		it('exposes no hidden module-scope declarations', () => {
+			expect(source.hidden().map(computeSymbolKey)).toEqual([])
+		})
 
-			for (const group of guide.methods()) {
-				const members = source.methods(group.interface).map((method) => method.name)
-				const documented = group.methods.map((method) => method.name)
-				const entity = group.interface.replace(/Interface$/, '')
-				describe(`${group.interface}`, () => {
-					it('documents at least one method', () => {
-						expect(group.methods.length).toBeGreaterThan(0)
-					})
-					it('documents every interface method', () => {
-						expect(findMissing(members, documented)).toEqual([])
-					})
-					it('documents no phantom method', () => {
-						expect(findMissing(documented, members)).toEqual([])
-					})
-					it(`${entity} exposes no undocumented method`, () => {
-						const extra =
-							entity === group.interface
-								? []
-								: findMissing(
-										source.methods(entity).map((method) => method.name),
-										documented,
-									)
-						expect(extra).toEqual([])
-					})
-				})
-			}
-
-			it('keeps behavioral interfaces and implementing classes in parity', () => {
-				expect(report.methods.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		describe.each(
+			guide.methods().map((group) => ({
+				...group,
+				entity: group.interface.replace(/Interface$/, ''),
+			})),
+		)('$interface', (group) => {
+			const members = source.methods(group.interface).map((method) => method.name)
+			const documented = group.methods.map((method) => method.name)
+			it('documents at least one method', () => {
+				expect(group.methods.length).toBeGreaterThan(0)
 			})
-
-			// The equality gate: a `Summary` cell against its export's description paragraph, a
-			// titled fence against the `@example` of that title. `findDrift` owns the comparison
-			// and names both sides; converge the two sides through the native entry, never by
-			// weakening this assertion. `findDrift` pairs an example only where a title is
-			// present on both sides, so an untitled `@example` block is outside this case. Each
-			// collected line is the spec, the key, and each side's text or `absent` — the same
-			// worklist the native entry prints, so a failure here is read the way that command's
-			// output is.
-			it('keeps every compared summary and example equal to its source', () => {
-				expect(report.drift.filter((finding) => finding.spec === entry.spec)).toEqual([])
+			it('documents every interface method', () => {
+				expect(findMissing(members, documented)).toEqual([])
 			})
-
-			it('documents an example for every Surface function', () => {
-				expect(report.examples.functions.filter((finding) => finding.spec === entry.spec)).toEqual(
-					[],
-				)
+			it('documents no phantom method', () => {
+				expect(findMissing(documented, members)).toEqual([])
 			})
-
-			it('documents an example for every method', () => {
-				expect(report.examples.methods.filter((finding) => finding.spec === entry.spec)).toEqual([])
-			})
-
-			it('imports only real exports in every ```ts fence', () => {
-				const fences = guide.fences().filter((fence) => fence.language === EXAMPLE_LANGUAGE)
-				for (const fence of fences) {
-					for (const { specifier, names } of extractFenceImports(fence.code)) {
-						const imported = sources.source(specifier)
-						if (imported === undefined) continue
-						const surface = imported.surface().map((symbol) => symbol.name)
-						expect(findMissing(names, surface)).toEqual([])
-					}
-				}
-			})
-
-			it('resolves every relative link', () => {
-				const broken = guide
-					.links()
-					.filter((href) => !isExternalLink(href))
-					.map((href) => resolveLink(entry.spec, href))
-					.filter((path) => !source.exists(path))
-				expect(broken).toEqual([])
-			})
-			it('links only to test files that exist', () => {
-				const missing = guide
-					.tests()
-					.map((href) => resolveLink(entry.spec, href))
-					.filter((path) => !source.exists(path))
-				expect(missing).toEqual([])
+			it('exposes no undocumented $entity method', () => {
+				const extra =
+					group.entity === group.interface
+						? []
+						: findMissing(
+								source.methods(group.entity).map((method) => method.name),
+								documented,
+							)
+				expect(extra).toEqual([])
 			})
 		})
-	}
+
+		it('keeps behavioral interfaces and implementing classes in parity', () => {
+			expect(report.methods.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		})
+
+		// The equality gate: a `Summary` cell against its export's description paragraph, a
+		// titled fence against the `@example` of that title. `findDrift` owns the comparison
+		// and names both sides; converge the two sides through the native entry, never by
+		// weakening this assertion. `findDrift` pairs an example only where a title is
+		// present on both sides, so an untitled `@example` block is outside this case. Each
+		// collected line is the spec, the key, and each side's text or `absent` — the same
+		// worklist the native entry prints, so a failure here is read the way that command's
+		// output is.
+		it('keeps every compared summary and example equal to its source', () => {
+			expect(report.drift.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		})
+
+		it('documents an example for every Surface function', () => {
+			expect(report.examples.functions.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		})
+
+		it('documents an example for every method', () => {
+			expect(report.examples.methods.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		})
+
+		it('imports only real exports in every ```ts fence', () => {
+			const fences = guide.fences().filter((fence) => fence.language === EXAMPLE_LANGUAGE)
+			for (const fence of fences) {
+				for (const { specifier, names } of extractFenceImports(fence.code)) {
+					const imported = sources.source(specifier)
+					const surface = imported?.surface().map((symbol) => symbol.name)
+					expect(surface === undefined ? [] : findMissing(names, surface)).toEqual([])
+				}
+			}
+		})
+
+		it('resolves every relative link', () => {
+			const broken = guide
+				.links()
+				.filter((href) => !isExternalLink(href))
+				.map((href) => resolveLink(entry.spec, href))
+				.filter((path) => !source.exists(path))
+			expect(broken).toEqual([])
+		})
+		it('links only to test files that exist', () => {
+			const missing = guide
+				.tests()
+				.map((href) => resolveLink(entry.spec, href))
+				.filter((path) => !source.exists(path))
+			expect(missing).toEqual([])
+		})
+	})
 })

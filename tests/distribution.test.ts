@@ -824,12 +824,6 @@ function buildStage(): Stage {
 
 const SCRATCH = mkdtempSync(join(tmpdir(), 'distribution-'))
 const CACHE = join(SCRATCH, 'cache')
-mkdirSync(CACHE, { recursive: true })
-// The scratch tree holds the npm cache, the packed archive, and the installed
-// consumer, so its removal is registered before the first thing that can throw.
-afterAll(() => {
-	rmSync(SCRATCH, { force: true, recursive: true })
-})
 
 // Installing the packed archive resolves its own runtime dependencies, so an
 // unreachable registry leaves nothing to measure. Under release that is the gate
@@ -839,6 +833,7 @@ afterAll(() => {
 // so every throw here removes the scratch tree on its way out.
 function openStage(): Stage | undefined {
 	try {
+		mkdirSync(CACHE, { recursive: true })
 		if (runNpm(PING, ROOT).status !== 0) {
 			if (!RELEASE) return undefined
 			throw new Error(
@@ -855,74 +850,6 @@ function openStage(): Stage | undefined {
 const STAGE = openStage()
 const STAGED = STAGE !== undefined
 
-describe('distribution classifiers', () => {
-	it('classifies synthetic export mappings without a registry stage', () => {
-		const root = join(SCRATCH, 'classifiers')
-		writeFile(
-			join(root, 'package.json'),
-			JSON.stringify({
-				type: 'commonjs',
-				exports: {
-					condition: { browser: './b.js', default: './n.js' },
-					convention: { default: './dist/src/browser/index.js' },
-					universal: { default: './shared.js' },
-					'import-shared': {
-						browser: './shared.mjs',
-						import: './shared.mjs',
-						default: './node.js',
-					},
-					'require-shared': {
-						browser: './shared.cjs',
-						require: './shared.cjs',
-						default: './node.js',
-					},
-					node: { node: './node.js', default: './node.js' },
-					silent: { 'module-sync': './x.cjs', import: './x.mjs' },
-					module: { require: './x.mjs' },
-					'nested-module': { require: './module/x.js' },
-					'nested-commonjs': { require: './commonjs/x.js' },
-					esm: { import: './x.mjs' },
-				},
-			}),
-		)
-		writeFile(join(root, 'module/package.json'), '{ "type": "module" }\n')
-		writeFile(join(root, 'commonjs/package.json'), '{ "type": "commonjs" }\n')
-		const manifest = readJson(join(root, 'package.json'))
-		if (!isRecord(manifest) || !isRecord(manifest.exports)) {
-			throw new Error('The classifier fixture declares no exports map')
-		}
-		const mappings = manifest.exports
-		expect({
-			condition: resolvesBrowser(mappings.condition),
-			convention: resolvesBrowser(mappings.convention),
-			universal: resolvesBrowser(mappings.universal),
-			import: resolvesBrowser(mappings['import-shared']),
-			require: resolvesBrowser(mappings['require-shared']),
-			node: resolvesBrowser(mappings.node),
-		}).toStrictEqual({
-			condition: true,
-			convention: true,
-			universal: false,
-			import: false,
-			require: false,
-			node: false,
-		})
-		expect({
-			silent: resolvesCommonJS(mappings.silent, root),
-			module: resolvesCommonJS(mappings.module, root),
-			nestedModule: resolvesCommonJS(mappings['nested-module'], root),
-			nestedCommonJS: resolvesCommonJS(mappings['nested-commonjs'], root),
-			esm: resolvesCommonJS(mappings.esm, root),
-		}).toStrictEqual({
-			silent: true,
-			module: false,
-			nestedModule: false,
-			nestedCommonJS: true,
-			esm: false,
-		})
-	})
-})
-
 // The staged consumer, or a skip naming what the run could not reach. `it.skipIf`
 // carries no reason, so the gate sits here where the test context can state one.
 function requireStage(context: TestContext): Stage {
@@ -930,220 +857,6 @@ function requireStage(context: TestContext): Stage {
 		return context.skip('`npm ping` did not answer, so nothing was packed or installed')
 	}
 	return STAGE
-}
-
-describe('installed package consumer', () => {
-	it('packs one archive and installs it in isolation [requires the registry]', (context) => {
-		const stage = requireStage(context)
-		expect(stage.archives).toHaveLength(1)
-		expect(existsSync(join(stage.installed, 'package.json'))).toBe(true)
-		expect(stage.entries.length).toBeGreaterThan(0)
-	})
-
-	it('ships every relative target its exports map names [requires the registry]', (context) => {
-		const stage = requireStage(context)
-		const relative = stage.targets.filter((target) => target.startsWith('./'))
-		expect(relative).not.toStrictEqual([])
-		expect(relative.filter((target) => !existsSync(join(stage.installed, target)))).toStrictEqual(
-			[],
-		)
-	})
-
-	// Every published subpath is driven, excluded by name, or reported here. A dropped
-	// one leaves no trace: no runtime test, no declaration comparison, and no place in
-	// the resolution compile, so the run reports success for a subpath it never
-	// measured.
-	it('declares types for every module it publishes [requires the registry]', (context) => {
-		const stage = requireStage(context)
-		const partitioned = [
-			...stage.entries.map((entry) => entry.subpath),
-			...stage.undeclared,
-			...stage.excluded,
-		]
-		expect(stage.undeclared).toStrictEqual([])
-		expect(partitioned.sort()).toStrictEqual([...stage.subpaths].sort())
-		// A driven subpath answers a runtime condition. One resolving a declaration and
-		// no Node or browser target compiles for a consumer and throws when that consumer
-		// loads it. Each later drive retires itself for that entry, so this assertion names
-		// the subpath rather than counting it as driven.
-		const unreachable = stage.entries.filter(
-			(entry) => !entry.importable && !entry.requirable && !entry.browsable,
-		)
-		expect(unreachable.map((entry) => entry.subpath)).toStrictEqual([])
-		const untypable = selectUntypable(stage.entries, stage.installed)
-		expect(untypable.map((entry) => entry.subpath)).toStrictEqual([])
-	})
-
-	it('refuses a subpath its exports map does not name [requires the registry]', (context) => {
-		const stage = requireStage(context)
-		const name = readManifestName(join(stage.installed, 'package.json'))
-		const driver = join(stage.consumer, ESM_DRIVER)
-		const result = runNode([driver, `${name}${ABSENT_SUBPATH}`], stage.consumer)
-		expect(result.status).not.toBe(0)
-		expect(readOutput(result)).toContain('ERR_PACKAGE_PATH_NOT_EXPORTED')
-	})
-
-	// The absent subpath is the firing control: a resolution that reports nothing
-	// for every published entry has not been shown to resolve anything at all. Each
-	// module format carries its own control, because a format that resolves nothing
-	// is silent for the same reason a resolution that resolves nothing is.
-	it('compiles a consumer under every module resolution [requires the registry]', (context) => {
-		const stage = requireStage(context)
-		const name = readManifestName(join(stage.installed, 'package.json'))
-		const reported: string[] = []
-		const silent: string[] = []
-		for (const driver of RESOLUTIONS) {
-			for (const [extension, format] of FORMATS) {
-				const written = selectEntries(stage.entries, driver.conditions[format])
-				if (written.length === 0) continue
-				const label = `${driver.label}.${extension}`
-				const probe = `probe.${label}`
-				const specifiers = written.map((entry) => entry.specifier)
-				writeConsumerProbe(stage, probe, specifiers)
-				const project = writeProject(stage, probe, driver, [`./${probe}`])
-				for (const message of checkProject(stage, project)) {
-					reported.push(`${label}: ${message}`)
-				}
-				const control = `control.${label}`
-				writeConsumerProbe(stage, control, [`${name}${ABSENT_SUBPATH}`])
-				const refused = writeProject(stage, control, driver, [`./${control}`])
-				if (checkProject(stage, refused).length === 0) silent.push(label)
-			}
-		}
-		expect(reported).toStrictEqual([])
-		expect(silent).toStrictEqual([])
-	})
-})
-
-// A module `compileBrowserJourney` generates is a consumer of the installed package: it imports
-// that package and nothing else. It is checked against the installed declarations under every
-// module resolution, beside a control the declarations refuse, then emitted by the same compiler
-// and loaded by Node with its JavaScript twin.
-describe('generated journey module', () => {
-	it('type-checks against the installed declarations and loads under Node [requires the registry]', (context) => {
-		const stage = requireStage(context)
-		const kettle = compileBrowserJourney(BROWSER_JOURNEY_FIXTURE, { language: 'typescript' })
-		const checkout = compileBrowserJourney(BROWSER_JOURNEY_ACTION_FIXTURE, {
-			language: 'typescript',
-		})
-		const twin = compileBrowserJourney(BROWSER_JOURNEY_ACTION_FIXTURE)
-		const directory = join(stage.consumer, 'journeys')
-		writeFile(join(directory, 'kettle.ts'), kettle.source)
-		writeFile(join(directory, 'checkout.ts'), checkout.source)
-		writeFile(join(directory, 'control.ts'), kettle.source.replace('inputs.email', 'inputs.emial'))
-		writeFile(join(directory, 'twin.js'), twin.source)
-		const reported: string[] = []
-		const silent: string[] = []
-		for (const driver of RESOLUTIONS) {
-			const files = ['./journeys/kettle.ts', './journeys/checkout.ts']
-			const project = writeProject(stage, `journey.${driver.label}`, driver, files)
-			reported.push(...checkProject(stage, project).map((line) => `${driver.label}: ${line}`))
-			const refused = writeProject(stage, `journey.control.${driver.label}`, driver, [
-				'./journeys/control.ts',
-			])
-			if (checkProject(stage, refused).length === 0) silent.push(driver.label)
-		}
-		expect(reported).toStrictEqual([])
-		expect(silent).toStrictEqual([])
-		const emit = join(stage.consumer, 'tsconfig.journey.emit.json')
-		const project = {
-			compilerOptions: {
-				module: 'nodenext',
-				moduleResolution: 'nodenext',
-				outDir: './journeys/out',
-				rootDir: './journeys',
-				skipLibCheck: true,
-				strict: true,
-				target: 'esnext',
-				types: [],
-			},
-			files: ['./journeys/kettle.ts', './journeys/checkout.ts'],
-		}
-		writeFile(emit, `${JSON.stringify(project, undefined, '\t')}\n`)
-		const emitted = runNode([TSC, '--pretty', 'false', '-p', emit], stage.consumer)
-		expect(readOutput(emitted)).toBe('')
-		expect(emitted.status).toBe(0)
-		const loaded = ['out/kettle.js', 'out/checkout.js', 'twin.js'].map((file) =>
-			driveRuntime(stage, pathToFileURL(join(directory, file)).href, ESM_DRIVER),
-		)
-		expect(loaded).toStrictEqual([['execute'], ['execute'], ['execute']])
-	})
-})
-
-for (const entry of STAGE?.entries ?? []) {
-	describe(`installed entry ${entry.subpath}`, () => {
-		it.runIf(entry.importable)(
-			'publishes what it declares to a Node import, and no more',
-			(context) => {
-				const stage = requireStage(context)
-				// The exports-map walk resolved a declaration a typed importer reads, so an
-				// entry reaching this drive without one is reported for that rather than for
-				// what a consumer of a missing declaration goes on to say.
-				if (!entry.declaration.importable) {
-					throw new Error(`${entry.subpath} publishes no import declaration`)
-				}
-				const published = driveRuntime(stage, entry.specifier, ESM_DRIVER)
-				const drivers = selectDrivers(entry, 'module')
-				expect(drivers).not.toStrictEqual([])
-				const reported = drivers.flatMap((driver) =>
-					checkSurface(stage, { entry, extension: 'ts', published, driver }),
-				)
-				expect(reported).toStrictEqual([])
-			},
-		)
-
-		it.runIf(entry.requirable)(
-			'publishes what it declares to a Node require, and no more',
-			(context) => {
-				const stage = requireStage(context)
-				if (!entry.declaration.requirable) {
-					throw new Error(`${entry.subpath} publishes no require declaration`)
-				}
-				const published = driveRuntime(stage, entry.specifier, CJS_DRIVER)
-				// A subpath whose `require` resolves to a module that no typed CommonJS
-				// consumer can compile against carries no declared side to compare here, and
-				// whether it may publish one at all is the untypable set's question rather
-				// than this drive's. The preceding runtime drive ran either way.
-				const drivers = selectDrivers(entry, 'commonjs')
-				expect(drivers).not.toStrictEqual([])
-				const reported = drivers.flatMap((driver) =>
-					checkSurface(stage, { entry, extension: 'cts', published, driver }),
-				)
-				expect(reported).toStrictEqual([])
-			},
-		)
-
-		it.runIf(entry.browsable)(
-			'publishes what it declares to a real browser, and no more [requires a browser]',
-			async (context) => {
-				const stage = requireStage(context)
-				if (!entry.declaration.browsable) {
-					throw new Error(`${entry.subpath} publishes no browser declaration`)
-				}
-				const options = resolveBrowser(resolvePinnedBrowser(), process.platform, process.env)
-				const browser = await launchBrowser(options).catch((error: unknown) => {
-					const cause = `${describeBrowser(options)} was rejected: ${String(error)}`
-					if (RELEASE) throw new Error(`The release gate requires a browser, and ${cause}`)
-					return context.skip(`No browser launched. ${cause}`)
-				})
-				try {
-					const bundle = await bundleEntry(stage, entry)
-					const published = await readBrowserExports(browser, bundle)
-					// A browser consumer reads the installed declarations through a bundler, so
-					// that is the one driver this face answers under.
-					const reported = checkSurface(stage, {
-						entry,
-						extension: 'ts',
-						published,
-						driver: BROWSER_DRIVER,
-					})
-					expect(reported).toStrictEqual([])
-				} finally {
-					await browser.close()
-				}
-			},
-		)
-	})
 }
 
 // The installed `browse` entry the manifest's `bin` names, relative to the consumer's directory.
@@ -1233,283 +946,589 @@ async function callBrowse(
 	return outcome.value
 }
 
-// The `browse` binary as a consumer installs it: spawned from the installed tree through the mcp
-// package's stdio client, it lists its vocabulary without Chromium, then drives the pinned
-// Chromium through one journey whose files land under the consumer's own `tmp/browsers`. The later
-// cases read the host's process table and the profiles directory for the Chromium each server
-// launches: one launch for concurrent first calls, one profile per server, and none left after the
-// server's input ends or it receives `SIGTERM`.
-describe('packed browse binary', () => {
-	it(
-		'lists the vocabulary without Chromium, then records, saves, lists, edits, and replays a journey [requires the registry and a browser]',
-		{ timeout: 240_000 },
-		async (context) => {
-			const stage = requireStage(context)
-			const root = join(stage.consumer, 'tmp/browsers')
-			const teardown = createTeardown()
-			try {
-				const absent = await connectBrowse(stage, {
-					BROWSE_EXECUTABLE: join(stage.consumer, 'missing/chrome'),
-				})
-				teardown.add(() => absent.disconnect())
-				expect((await absent.tools()).map((tool) => tool.name)).toStrictEqual(BROWSE_VOCABULARY)
-				await absent.disconnect()
-				// Setup creates the profiles directory before it launches; each failed launch removes its own profile.
-				expect(readdirSync(join(root, '.profiles'))).toStrictEqual([])
-
-				const executable = requireBrowseExecutable(context)
-				const fixtures = await createFixtureServer()
-				teardown.add(() => fixtures.destroy())
-				const client = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
-				teardown.add(() => client.disconnect())
-				const url = fixtures.url('/late')
-				expect(await callBrowse(client, 'navigate', { url })).toMatch(/^Navigated to /u)
-				expect(await callBrowse(client, 'record', { journey: 'reveal-code' })).toMatch(
-					/^Recording reveal-code; /u,
-				)
-				const view = await callBrowse(client, 'read', { from: 1, search: 'the reveal button' })
-				const ref = requireValue(
-					/button "Reveal" \[ref=(e\d+)\]/u.exec(view)?.[1],
-					`no Reveal in ${view}`,
-				)
-				expect(await callBrowse(client, 'click', { ref })).toContain(
-					`Clicked button "Reveal" [ref=${ref}]`,
-				)
-				expect(await callBrowse(client, 'wait', { text: FIXTURE_LATE_TEXT })).toContain(
-					`"${FIXTURE_LATE_TEXT}" is on the page.`,
-				)
-				expect(
-					await callBrowse(client, 'save', { description: 'Reveals the confirmation code' }),
-				).toMatch(/^Saved reveal-code with 2 steps\./u)
-				const listing = await callBrowse(client, 'journeys', { from: 1 })
-				expect(listing.split(/\r\n|\n/u)).toStrictEqual([
-					'journeys (3 lines)',
-					`1: reveal-code "Reveals the confirmation code" starts at ${url}`,
-					'2: s1 click button "Reveal"',
-					`3: s2 wait "${FIXTURE_LATE_TEXT}"`,
-					'[lines 1–3 of 3; the whole listing]',
-				])
-				const edited = await callBrowse(client, 'edit', {
-					journey: 'reveal-code',
-					edits: [
-						{ operation: 'add', step: { action: 'navigate', arguments: { url } }, before: 's1' },
-					],
-				})
-				expect(edited).toMatch(/^Edited reveal-code\./u)
-				expect(edited).toContain(`2: s3 navigate ${url}\n3: s1 click button "Reveal"`)
-				const replayed = await callBrowse(client, 'replay', { journey: 'reveal-code' })
-				expect(replayed.split(/\r\n|\n/u)[0]).toBe('Replayed reveal-code: 3 of 3 steps.')
-				const runs = readdirSync(join(root, 'reveal-code/runs'))
-				expect(runs).toHaveLength(1)
-				expect(
-					existsSync(join(root, 'reveal-code/runs', requireValue(runs[0], 'no run'), 'run.json')),
-				).toBe(true)
-				expect(readdirSync(join(root, '.profiles'))).toHaveLength(1)
-				// Closing the client ends the child's input, and the server's teardown removes the profile.
-				await client.disconnect()
-				expect(readdirSync(join(root, '.profiles'))).toStrictEqual([])
-			} finally {
-				await teardown.destroy()
+function checkConsumerResolutions(
+	stage: Stage,
+	name: string,
+): { readonly reported: readonly string[]; readonly silent: readonly string[] } {
+	const reported: string[] = []
+	const silent: string[] = []
+	for (const driver of RESOLUTIONS) {
+		for (const [extension, format] of FORMATS) {
+			const written = selectEntries(stage.entries, driver.conditions[format])
+			if (written.length === 0) continue
+			const label = `${driver.label}.${extension}`
+			const probe = `probe.${label}`
+			const specifiers = written.map((entry) => entry.specifier)
+			writeConsumerProbe(stage, probe, specifiers)
+			const project = writeProject(stage, probe, driver, [`./${probe}`])
+			for (const message of checkProject(stage, project)) {
+				reported.push(`${label}: ${message}`)
 			}
-		},
-	)
+			const control = `control.${label}`
+			writeConsumerProbe(stage, control, [`${name}${ABSENT_SUBPATH}`])
+			const refused = writeProject(stage, control, driver, [`./${control}`])
+			if (checkProject(stage, refused).length === 0) silent.push(label)
+		}
+	}
+	return { reported, silent }
+}
 
-	// One stdio channel carries one client, so the two first calls share a server: at the default
-	// size the server launches one Chromium at start, and both calls run on the browser it leases.
-	it(
-		'launches one Chromium in one profile for two first calls sent at once, and ends both when the client closes [requires the registry and a browser]',
-		{ timeout: 120_000 },
-		async (context) => {
-			const stage = requireStage(context)
-			const executable = requireBrowseExecutable(context)
-			requireProcessTable(context)
-			const profiles = resolveProfiles(stage)
-			const before = readProfiles(profiles)
-			const teardown = createTeardown()
-			teardown.add(() => destroyChromiumProcesses(profiles))
-			try {
-				const client = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
-				teardown.add(() => client.disconnect())
-				const views = await Promise.all([
-					callBrowse(client, 'read', { from: 1, search: 'the page' }),
-					callBrowse(client, 'read', { from: 1, search: 'the title' }),
-				])
-				expect(views).toStrictEqual([
-					expect.stringMatching(/^page /u),
-					expect.stringMatching(/^page /u),
-				])
-				const created = readProfiles(profiles).filter((profile) => !before.includes(profile))
-				expect(created).toHaveLength(1)
-				const browsers = readChromiumProcesses(profiles).filter((running) => running.browser)
-				expect(browsers.map((running) => running.profile)).toStrictEqual(created)
-				await client.disconnect()
-				expect(readChromiumProcesses(profiles)).toStrictEqual([])
-				expect(readProfiles(profiles)).toStrictEqual(before)
-			} finally {
-				await teardown.destroy()
+function checkJourneyResolutions(stage: Stage): {
+	readonly reported: readonly string[]
+	readonly silent: readonly string[]
+} {
+	const reported: string[] = []
+	const silent: string[] = []
+	for (const driver of RESOLUTIONS) {
+		const files = ['./journeys/kettle.ts', './journeys/checkout.ts']
+		const project = writeProject(stage, `journey.${driver.label}`, driver, files)
+		reported.push(...checkProject(stage, project).map((line) => `${driver.label}: ${line}`))
+		const refused = writeProject(stage, `journey.control.${driver.label}`, driver, [
+			'./journeys/control.ts',
+		])
+		if (checkProject(stage, refused).length === 0) silent.push(driver.label)
+	}
+	return { reported, silent }
+}
+
+describe('distribution', () => {
+	// The scratch tree holds the npm cache, the packed archive, and the installed
+	// consumer, so its removal is registered before the suites run.
+	afterAll(() => {
+		rmSync(SCRATCH, { force: true, recursive: true })
+	})
+
+	describe('distribution classifiers', () => {
+		it('classifies synthetic export mappings without a registry stage', () => {
+			const root = join(SCRATCH, 'classifiers')
+			writeFile(
+				join(root, 'package.json'),
+				JSON.stringify({
+					type: 'commonjs',
+					exports: {
+						condition: { browser: './b.js', default: './n.js' },
+						convention: { default: './dist/src/browser/index.js' },
+						universal: { default: './shared.js' },
+						'import-shared': {
+							browser: './shared.mjs',
+							import: './shared.mjs',
+							default: './node.js',
+						},
+						'require-shared': {
+							browser: './shared.cjs',
+							require: './shared.cjs',
+							default: './node.js',
+						},
+						node: { node: './node.js', default: './node.js' },
+						silent: { 'module-sync': './x.cjs', import: './x.mjs' },
+						module: { require: './x.mjs' },
+						'nested-module': { require: './module/x.js' },
+						'nested-commonjs': { require: './commonjs/x.js' },
+						esm: { import: './x.mjs' },
+					},
+				}),
+			)
+			writeFile(join(root, 'module/package.json'), '{ "type": "module" }\n')
+			writeFile(join(root, 'commonjs/package.json'), '{ "type": "commonjs" }\n')
+			const manifest = readJson(join(root, 'package.json'))
+			if (!isRecord(manifest) || !isRecord(manifest.exports)) {
+				throw new Error('The classifier fixture declares no exports map')
 			}
-		},
-	)
+			const mappings = manifest.exports
+			expect({
+				condition: resolvesBrowser(mappings.condition),
+				convention: resolvesBrowser(mappings.convention),
+				universal: resolvesBrowser(mappings.universal),
+				import: resolvesBrowser(mappings['import-shared']),
+				require: resolvesBrowser(mappings['require-shared']),
+				node: resolvesBrowser(mappings.node),
+			}).toStrictEqual({
+				condition: true,
+				convention: true,
+				universal: false,
+				import: false,
+				require: false,
+				node: false,
+			})
+			expect({
+				silent: resolvesCommonJS(mappings.silent, root),
+				module: resolvesCommonJS(mappings.module, root),
+				nestedModule: resolvesCommonJS(mappings['nested-module'], root),
+				nestedCommonJS: resolvesCommonJS(mappings['nested-commonjs'], root),
+				esm: resolvesCommonJS(mappings.esm, root),
+			}).toStrictEqual({
+				silent: true,
+				module: false,
+				nestedModule: false,
+				nestedCommonJS: true,
+				esm: false,
+			})
+		})
+	})
 
-	it(
-		'gives two servers in one consumer directory a Chromium and a profile each, and ending one leaves the other [requires the registry and a browser]',
-		{ timeout: 120_000 },
-		async (context) => {
+	describe('installed package consumer', () => {
+		it('packs one archive and installs it in isolation [requires the registry]', (context) => {
 			const stage = requireStage(context)
-			const executable = requireBrowseExecutable(context)
-			requireProcessTable(context)
-			const profiles = resolveProfiles(stage)
-			const before = readProfiles(profiles)
-			const teardown = createTeardown()
-			teardown.add(() => destroyChromiumProcesses(profiles))
-			try {
-				const first = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
-				teardown.add(() => first.disconnect())
-				const second = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
-				teardown.add(() => second.disconnect())
-				await Promise.all([
-					callBrowse(first, 'read', { from: 1, search: 'the page' }),
-					callBrowse(second, 'read', { from: 1, search: 'the page' }),
-				])
-				const created = readProfiles(profiles).filter((profile) => !before.includes(profile))
-				expect(created).toHaveLength(2)
-				const browsers = readChromiumProcesses(profiles).filter((running) => running.browser)
-				expect(browsers.map((running) => running.profile).sort()).toStrictEqual(created)
-				await first.disconnect()
-				const remaining = readChromiumProcesses(profiles).filter((running) => running.browser)
-				expect(remaining).toHaveLength(1)
-				expect(browsers).toContainEqual(remaining[0])
-				expect(readProfiles(profiles).filter((profile) => !before.includes(profile))).toStrictEqual(
-					remaining.map((running) => running.profile),
-				)
-				await second.disconnect()
-				expect(readChromiumProcesses(profiles)).toStrictEqual([])
-				expect(readProfiles(profiles)).toStrictEqual(before)
-			} finally {
-				await teardown.destroy()
+			expect(stage.archives).toHaveLength(1)
+			expect(existsSync(join(stage.installed, 'package.json'))).toBe(true)
+			expect(stage.entries.length).toBeGreaterThan(0)
+		})
+
+		it('ships every relative target its exports map names [requires the registry]', (context) => {
+			const stage = requireStage(context)
+			const relative = stage.targets.filter((target) => target.startsWith('./'))
+			expect(relative).not.toStrictEqual([])
+			expect(relative.filter((target) => !existsSync(join(stage.installed, target)))).toStrictEqual(
+				[],
+			)
+		})
+
+		// Every published subpath is driven, excluded by name, or reported here. A dropped
+		// one leaves no trace: no runtime test, no declaration comparison, and no place in
+		// the resolution compile, so the run reports success for a subpath it never
+		// measured.
+		it('declares types for every module it publishes [requires the registry]', (context) => {
+			const stage = requireStage(context)
+			const partitioned = [
+				...stage.entries.map((entry) => entry.subpath),
+				...stage.undeclared,
+				...stage.excluded,
+			]
+			expect(stage.undeclared).toStrictEqual([])
+			expect(partitioned.sort()).toStrictEqual([...stage.subpaths].sort())
+			// A driven subpath answers a runtime condition. One resolving a declaration and
+			// no Node or browser target compiles for a consumer and throws when that consumer
+			// loads it. Each later drive retires itself for that entry, so this assertion names
+			// the subpath rather than counting it as driven.
+			const unreachable = stage.entries.filter(
+				(entry) => !entry.importable && !entry.requirable && !entry.browsable,
+			)
+			expect(unreachable.map((entry) => entry.subpath)).toStrictEqual([])
+			const untypable = selectUntypable(stage.entries, stage.installed)
+			expect(untypable.map((entry) => entry.subpath)).toStrictEqual([])
+		})
+
+		it('refuses a subpath its exports map does not name [requires the registry]', (context) => {
+			const stage = requireStage(context)
+			const name = readManifestName(join(stage.installed, 'package.json'))
+			const driver = join(stage.consumer, ESM_DRIVER)
+			const result = runNode([driver, `${name}${ABSENT_SUBPATH}`], stage.consumer)
+			expect(result.status).not.toBe(0)
+			expect(readOutput(result)).toContain('ERR_PACKAGE_PATH_NOT_EXPORTED')
+		})
+
+		// The absent subpath is the firing control: a resolution that reports nothing
+		// for every published entry has not been shown to resolve anything at all. Each
+		// module format carries its own control, because a format that resolves nothing
+		// is silent for the same reason a resolution that resolves nothing is.
+		it('compiles a consumer under every module resolution [requires the registry]', (context) => {
+			const stage = requireStage(context)
+			const name = readManifestName(join(stage.installed, 'package.json'))
+			const { reported, silent } = checkConsumerResolutions(stage, name)
+			expect(reported).toStrictEqual([])
+			expect(silent).toStrictEqual([])
+		})
+	})
+
+	// A module `compileBrowserJourney` generates is a consumer of the installed package: it imports
+	// that package and nothing else. It is checked against the installed declarations under every
+	// module resolution, beside a control the declarations refuse, then emitted by the same compiler
+	// and loaded by Node with its JavaScript twin.
+	describe('generated journey module', () => {
+		it('type-checks against the installed declarations and loads under Node [requires the registry]', (context) => {
+			const stage = requireStage(context)
+			const kettle = compileBrowserJourney(BROWSER_JOURNEY_FIXTURE, { language: 'typescript' })
+			const checkout = compileBrowserJourney(BROWSER_JOURNEY_ACTION_FIXTURE, {
+				language: 'typescript',
+			})
+			const twin = compileBrowserJourney(BROWSER_JOURNEY_ACTION_FIXTURE)
+			const directory = join(stage.consumer, 'journeys')
+			writeFile(join(directory, 'kettle.ts'), kettle.source)
+			writeFile(join(directory, 'checkout.ts'), checkout.source)
+			writeFile(
+				join(directory, 'control.ts'),
+				kettle.source.replace('inputs.email', 'inputs.emial'),
+			)
+			writeFile(join(directory, 'twin.js'), twin.source)
+			const { reported, silent } = checkJourneyResolutions(stage)
+			expect(reported).toStrictEqual([])
+			expect(silent).toStrictEqual([])
+			const emit = join(stage.consumer, 'tsconfig.journey.emit.json')
+			const project = {
+				compilerOptions: {
+					module: 'nodenext',
+					moduleResolution: 'nodenext',
+					outDir: './journeys/out',
+					rootDir: './journeys',
+					skipLibCheck: true,
+					strict: true,
+					target: 'esnext',
+					types: [],
+				},
+				files: ['./journeys/kettle.ts', './journeys/checkout.ts'],
 			}
-		},
-	)
+			writeFile(emit, `${JSON.stringify(project, undefined, '\t')}\n`)
+			const emitted = runNode([TSC, '--pretty', 'false', '-p', emit], stage.consumer)
+			expect(readOutput(emitted)).toBe('')
+			expect(emitted.status).toBe(0)
+			const loaded = ['out/kettle.js', 'out/checkout.js', 'twin.js'].map((file) =>
+				driveRuntime(stage, pathToFileURL(join(directory, file)).href, ESM_DRIVER),
+			)
+			expect(loaded).toStrictEqual([['execute'], ['execute'], ['execute']])
+		})
+	})
 
-	// The child is spawned directly rather than through the stdio client, whose close signals it,
-	// so each ending reaches the server alone and the child's own exit status is read.
-	it.for(BROWSE_ENDINGS)(
-		'ends its Chromium and removes its profile within the tool deadline on %s [requires the registry and a browser]',
-		{ timeout: 120_000 },
-		async (ending, context) => {
-			const stage = requireStage(context)
-			const executable = requireBrowseExecutable(context)
-			requireProcessTable(context)
-			const profiles = resolveProfiles(stage)
-			const before = readProfiles(profiles)
-			const teardown = createTeardown()
-			teardown.add(() => destroyChromiumProcesses(profiles))
-			try {
-				const child = new BrowseChild(readBrowseEntry(stage), stage.consumer, {
-					BROWSE_EXECUTABLE: executable,
-					BROWSE_HEADLESS: 'true',
-				})
-				teardown.add(() => child.destroy())
-				expect(await startBrowseChild(child)).toMatch(/^page /u)
-				const created = readProfiles(profiles).filter((profile) => !before.includes(profile))
-				expect(created).toHaveLength(1)
-				const browsers = readChromiumProcesses(profiles).filter((running) => running.browser)
-				expect(browsers.map((running) => running.profile)).toStrictEqual(created)
-				const started = performance.now()
-				endBrowseChild(child, ending)
-				expect(await child.ending).toStrictEqual({ code: 0, signal: null })
-				expect(performance.now() - started).toBeLessThan(BROWSER_TOOL_TIMEOUT_MS)
-				expect(readChromiumProcesses(profiles)).toStrictEqual([])
-				expect(readProfiles(profiles)).toStrictEqual(before)
-				expect(child.stderr).toBe('')
-			} finally {
-				await teardown.destroy()
-			}
-		},
-	)
-
-	// The edit's initial snapshot read parks on a FIFO. A direct store advances the restored
-	// snapshot before that read receives revision 1, so the edit meets revision 2 inside its lock.
-	// The packed core toolset must recognize the server's BrowserError and render staleness.
-	it(
-		'refuses an edit whose journey moved after the tool read it with the stale sentence [requires the registry and a browser]',
-		{ timeout: 120_000 },
-		async (context) => {
-			const stage = requireStage(context)
-			const executable = requireBrowseExecutable(context)
-			requireFifo(context)
-			const root = join(stage.consumer, 'tmp/browsers')
-			const name = 'stale-edit'
-			const snapshot = join(root, name, BROWSER_JOURNEY_SNAPSHOT_FILE)
-			const teardown = createTeardown()
-			try {
-				const fixtures = await createFixtureServer()
-				teardown.add(() => fixtures.destroy())
-				const client = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
-				teardown.add(() => client.disconnect())
-				const url = fixtures.url('/late')
-				expect(await callBrowse(client, 'record', { journey: name })).toMatch(
-					/^Recording stale-edit; /u,
-				)
-				expect(await callBrowse(client, 'navigate', { url })).toMatch(/^Navigated to /u)
-				expect(await callBrowse(client, 'save', { description: 'Opens the late page' })).toMatch(
-					/^Saved stale-edit with 1 step\./u,
-				)
-				const original = readFileSync(snapshot, 'utf8')
-				rmSync(snapshot)
-				createFifo(snapshot)
-				teardown.add(() => rmSync(snapshot, { force: true }))
-				const edit = {
-					journey: name,
-					edits: [
-						{ operation: 'add', step: { action: 'navigate', arguments: { url } }, before: 's1' },
-					],
+	describe.each(STAGE?.entries ?? [])('installed entry $subpath', (entry) => {
+		it.runIf(entry.importable)(
+			'publishes what it declares to a Node import, and no more',
+			(context) => {
+				const stage = requireStage(context)
+				// The exports-map walk resolved a declaration a typed importer reads, so an
+				// entry reaching this drive without one is reported for that rather than for
+				// what a consumer of a missing declaration goes on to say.
+				if (!entry.declaration.importable) {
+					throw new Error(`${entry.subpath} publishes no import declaration`)
 				}
-				const refusal = client.call('edit', edit).then(
-					() => undefined,
-					(error: unknown) => error,
+				const published = driveRuntime(stage, entry.specifier, ESM_DRIVER)
+				const drivers = selectDrivers(entry, 'module')
+				expect(drivers).not.toStrictEqual([])
+				const reported = drivers.flatMap((driver) =>
+					checkSurface(stage, { entry, extension: 'ts', published, driver }),
 				)
-				const writer = await openFifoWriter(snapshot, { budget: 30_000 })
-				teardown.add(() => writer.close())
-				rmSync(snapshot)
-				writeFileSync(snapshot, original)
-				const store = createFileBrowserJourneyStore({ root })
-				const read = requireValue(await store.get(name), `no ${name} under ${root}`)
-				expect(read.revision).toBe(1)
-				expect(
-					(
-						await store.set(read.journey, {
-							...(read.revision === undefined ? {} : { revision: read.revision }),
-						})
-					).revision,
-				).toBe(2)
-				await writer.writeFile(original)
-				await writer.close()
-				expect(await refusal).toHaveProperty(
-					'message',
-					`Journey ${name} changed since you read it; call journeys, then edit again.`,
-				)
-				expect((await store.get(name))?.revision).toBe(2)
-			} finally {
-				await teardown.destroy()
-			}
-		},
-	)
-})
+				expect(reported).toStrictEqual([])
+			},
+		)
 
-// The server bundle reaches core through the specifier the build maps `@src/core` to. A server
-// file that reaches core by a relative path inlines that module instead, and the bundle then holds
-// a second copy of each binding it imports, so an `instanceof` check across the two copies fails.
-describe('packed server bundle', () => {
-	it('recognizes branded errors across module formats and installed copies [requires the registry]', (context) => {
-		const stage = requireStage(context)
-		const copy = `${stage.installed}-error-copy`
-		cpSync(stage.installed, copy, { recursive: true })
-		const result = runNode(
-			[
-				'--input-type=module',
-				'--eval',
-				`import assert from 'node:assert/strict'
+		it.runIf(entry.requirable)(
+			'publishes what it declares to a Node require, and no more',
+			(context) => {
+				const stage = requireStage(context)
+				if (!entry.declaration.requirable) {
+					throw new Error(`${entry.subpath} publishes no require declaration`)
+				}
+				const published = driveRuntime(stage, entry.specifier, CJS_DRIVER)
+				// A subpath whose `require` resolves to a module that no typed CommonJS
+				// consumer can compile against carries no declared side to compare here, and
+				// whether it may publish one at all is the untypable set's question rather
+				// than this drive's. The preceding runtime drive ran either way.
+				const drivers = selectDrivers(entry, 'commonjs')
+				expect(drivers).not.toStrictEqual([])
+				const reported = drivers.flatMap((driver) =>
+					checkSurface(stage, { entry, extension: 'cts', published, driver }),
+				)
+				expect(reported).toStrictEqual([])
+			},
+		)
+
+		it.runIf(entry.browsable)(
+			'publishes what it declares to a real browser, and no more [requires a browser]',
+			async (context) => {
+				const stage = requireStage(context)
+				if (!entry.declaration.browsable) {
+					throw new Error(`${entry.subpath} publishes no browser declaration`)
+				}
+				const options = resolveBrowser(resolvePinnedBrowser(), process.platform, process.env)
+				const browser = await launchBrowser(options).catch((error: unknown) => {
+					const cause = `${describeBrowser(options)} was rejected: ${String(error)}`
+					if (RELEASE) throw new Error(`The release gate requires a browser, and ${cause}`)
+					return context.skip(`No browser launched. ${cause}`)
+				})
+				try {
+					const bundle = await bundleEntry(stage, entry)
+					const published = await readBrowserExports(browser, bundle)
+					// A browser consumer reads the installed declarations through a bundler, so
+					// that is the one driver this face answers under.
+					const reported = checkSurface(stage, {
+						entry,
+						extension: 'ts',
+						published,
+						driver: BROWSER_DRIVER,
+					})
+					expect(reported).toStrictEqual([])
+				} finally {
+					await browser.close()
+				}
+			},
+		)
+	})
+
+	// The `browse` binary as a consumer installs it: spawned from the installed tree through the mcp
+	// package's stdio client, it lists its vocabulary without Chromium, then drives the pinned
+	// Chromium through one journey whose files land under the consumer's own `tmp/browsers`. The later
+	// cases read the host's process table and the profiles directory for the Chromium each server
+	// launches: one launch for concurrent first calls, one profile per server, and none left after the
+	// server's input ends or it receives `SIGTERM`.
+	describe('packed browse binary', () => {
+		it(
+			'lists the vocabulary without Chromium, then records, saves, lists, edits, and replays a journey [requires the registry and a browser]',
+			{ timeout: 240_000 },
+			async (context) => {
+				const stage = requireStage(context)
+				const root = join(stage.consumer, 'tmp/browsers')
+				const teardown = createTeardown()
+				try {
+					const absent = await connectBrowse(stage, {
+						BROWSE_EXECUTABLE: join(stage.consumer, 'missing/chrome'),
+					})
+					teardown.add(() => absent.disconnect())
+					expect((await absent.tools()).map((tool) => tool.name)).toStrictEqual(BROWSE_VOCABULARY)
+					await absent.disconnect()
+					// Setup creates the profiles directory before it launches; each failed launch removes its own profile.
+					expect(readdirSync(join(root, '.profiles'))).toStrictEqual([])
+
+					const executable = requireBrowseExecutable(context)
+					const fixtures = await createFixtureServer()
+					teardown.add(() => fixtures.destroy())
+					const client = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
+					teardown.add(() => client.disconnect())
+					const url = fixtures.url('/late')
+					expect(await callBrowse(client, 'navigate', { url })).toMatch(/^Navigated to /u)
+					expect(await callBrowse(client, 'record', { journey: 'reveal-code' })).toMatch(
+						/^Recording reveal-code; /u,
+					)
+					const view = await callBrowse(client, 'read', { from: 1, search: 'the reveal button' })
+					const ref = requireValue(
+						/button "Reveal" \[ref=(e\d+)\]/u.exec(view)?.[1],
+						`no Reveal in ${view}`,
+					)
+					expect(await callBrowse(client, 'click', { ref })).toContain(
+						`Clicked button "Reveal" [ref=${ref}]`,
+					)
+					expect(await callBrowse(client, 'wait', { text: FIXTURE_LATE_TEXT })).toContain(
+						`"${FIXTURE_LATE_TEXT}" is on the page.`,
+					)
+					expect(
+						await callBrowse(client, 'save', { description: 'Reveals the confirmation code' }),
+					).toMatch(/^Saved reveal-code with 2 steps\./u)
+					const listing = await callBrowse(client, 'journeys', { from: 1 })
+					expect(listing.split(/\r\n|\n/u)).toStrictEqual([
+						'journeys (3 lines)',
+						`1: reveal-code "Reveals the confirmation code" starts at ${url}`,
+						'2: s1 click button "Reveal"',
+						`3: s2 wait "${FIXTURE_LATE_TEXT}"`,
+						'[lines 1–3 of 3; the whole listing]',
+					])
+					const edited = await callBrowse(client, 'edit', {
+						journey: 'reveal-code',
+						edits: [
+							{ operation: 'add', step: { action: 'navigate', arguments: { url } }, before: 's1' },
+						],
+					})
+					expect(edited).toMatch(/^Edited reveal-code\./u)
+					expect(edited).toContain(`2: s3 navigate ${url}\n3: s1 click button "Reveal"`)
+					const replayed = await callBrowse(client, 'replay', { journey: 'reveal-code' })
+					expect(replayed.split(/\r\n|\n/u)[0]).toBe('Replayed reveal-code: 3 of 3 steps.')
+					const runs = readdirSync(join(root, 'reveal-code/runs'))
+					expect(runs).toHaveLength(1)
+					expect(
+						existsSync(join(root, 'reveal-code/runs', requireValue(runs[0], 'no run'), 'run.json')),
+					).toBe(true)
+					expect(readdirSync(join(root, '.profiles'))).toHaveLength(1)
+					// Closing the client ends the child's input, and the server's teardown removes the profile.
+					await client.disconnect()
+					expect(readdirSync(join(root, '.profiles'))).toStrictEqual([])
+				} finally {
+					await teardown.destroy()
+				}
+			},
+		)
+
+		// One stdio channel carries one client, so the two first calls share a server: at the default
+		// size the server launches one Chromium at start, and both calls run on the browser it leases.
+		it(
+			'launches one Chromium in one profile for two first calls sent at once, and ends both when the client closes [requires the registry and a browser]',
+			{ timeout: 120_000 },
+			async (context) => {
+				const stage = requireStage(context)
+				const executable = requireBrowseExecutable(context)
+				requireProcessTable(context)
+				const profiles = resolveProfiles(stage)
+				const before = readProfiles(profiles)
+				const teardown = createTeardown()
+				teardown.add(() => destroyChromiumProcesses(profiles))
+				try {
+					const client = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
+					teardown.add(() => client.disconnect())
+					const views = await Promise.all([
+						callBrowse(client, 'read', { from: 1, search: 'the page' }),
+						callBrowse(client, 'read', { from: 1, search: 'the title' }),
+					])
+					expect(views).toStrictEqual([
+						expect.stringMatching(/^page /u),
+						expect.stringMatching(/^page /u),
+					])
+					const created = readProfiles(profiles).filter((profile) => !before.includes(profile))
+					expect(created).toHaveLength(1)
+					const browsers = readChromiumProcesses(profiles).filter((running) => running.browser)
+					expect(browsers.map((running) => running.profile)).toStrictEqual(created)
+					await client.disconnect()
+					expect(readChromiumProcesses(profiles)).toStrictEqual([])
+					expect(readProfiles(profiles)).toStrictEqual(before)
+				} finally {
+					await teardown.destroy()
+				}
+			},
+		)
+
+		it(
+			'gives two servers in one consumer directory a Chromium and a profile each, and ending one leaves the other [requires the registry and a browser]',
+			{ timeout: 120_000 },
+			async (context) => {
+				const stage = requireStage(context)
+				const executable = requireBrowseExecutable(context)
+				requireProcessTable(context)
+				const profiles = resolveProfiles(stage)
+				const before = readProfiles(profiles)
+				const teardown = createTeardown()
+				teardown.add(() => destroyChromiumProcesses(profiles))
+				try {
+					const first = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
+					teardown.add(() => first.disconnect())
+					const second = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
+					teardown.add(() => second.disconnect())
+					await Promise.all([
+						callBrowse(first, 'read', { from: 1, search: 'the page' }),
+						callBrowse(second, 'read', { from: 1, search: 'the page' }),
+					])
+					const created = readProfiles(profiles).filter((profile) => !before.includes(profile))
+					expect(created).toHaveLength(2)
+					const browsers = readChromiumProcesses(profiles).filter((running) => running.browser)
+					expect(browsers.map((running) => running.profile).sort()).toStrictEqual(created)
+					await first.disconnect()
+					const remaining = readChromiumProcesses(profiles).filter((running) => running.browser)
+					expect(remaining).toHaveLength(1)
+					expect(browsers).toContainEqual(remaining[0])
+					expect(
+						readProfiles(profiles).filter((profile) => !before.includes(profile)),
+					).toStrictEqual(remaining.map((running) => running.profile))
+					await second.disconnect()
+					expect(readChromiumProcesses(profiles)).toStrictEqual([])
+					expect(readProfiles(profiles)).toStrictEqual(before)
+				} finally {
+					await teardown.destroy()
+				}
+			},
+		)
+
+		// The child is spawned directly rather than through the stdio client, whose close signals it,
+		// so each ending reaches the server alone and the child's own exit status is read.
+		it.for(BROWSE_ENDINGS)(
+			'ends its Chromium and removes its profile within the tool deadline on %s [requires the registry and a browser]',
+			{ timeout: 120_000 },
+			async (ending, context) => {
+				const stage = requireStage(context)
+				const executable = requireBrowseExecutable(context)
+				requireProcessTable(context)
+				const profiles = resolveProfiles(stage)
+				const before = readProfiles(profiles)
+				const teardown = createTeardown()
+				teardown.add(() => destroyChromiumProcesses(profiles))
+				try {
+					const child = new BrowseChild(readBrowseEntry(stage), stage.consumer, {
+						BROWSE_EXECUTABLE: executable,
+						BROWSE_HEADLESS: 'true',
+					})
+					teardown.add(() => child.destroy())
+					expect(await startBrowseChild(child)).toMatch(/^page /u)
+					const created = readProfiles(profiles).filter((profile) => !before.includes(profile))
+					expect(created).toHaveLength(1)
+					const browsers = readChromiumProcesses(profiles).filter((running) => running.browser)
+					expect(browsers.map((running) => running.profile)).toStrictEqual(created)
+					const started = performance.now()
+					endBrowseChild(child, ending)
+					expect(await child.ending).toStrictEqual({ code: 0, signal: null })
+					expect(performance.now() - started).toBeLessThan(BROWSER_TOOL_TIMEOUT_MS)
+					expect(readChromiumProcesses(profiles)).toStrictEqual([])
+					expect(readProfiles(profiles)).toStrictEqual(before)
+					expect(child.stderr).toBe('')
+				} finally {
+					await teardown.destroy()
+				}
+			},
+		)
+
+		// The edit's initial snapshot read parks on a FIFO. A direct store advances the restored
+		// snapshot before that read receives revision 1, so the edit meets revision 2 inside its lock.
+		// The packed core toolset must recognize the server's BrowserError and render staleness.
+		it(
+			'refuses an edit whose journey moved after the tool read it with the stale sentence [requires the registry and a browser]',
+			{ timeout: 120_000 },
+			async (context) => {
+				const stage = requireStage(context)
+				const executable = requireBrowseExecutable(context)
+				requireFifo(context)
+				const root = join(stage.consumer, 'tmp/browsers')
+				const name = 'stale-edit'
+				const snapshot = join(root, name, BROWSER_JOURNEY_SNAPSHOT_FILE)
+				const teardown = createTeardown()
+				try {
+					const fixtures = await createFixtureServer()
+					teardown.add(() => fixtures.destroy())
+					const client = await connectBrowse(stage, { BROWSE_EXECUTABLE: executable })
+					teardown.add(() => client.disconnect())
+					const url = fixtures.url('/late')
+					expect(await callBrowse(client, 'record', { journey: name })).toMatch(
+						/^Recording stale-edit; /u,
+					)
+					expect(await callBrowse(client, 'navigate', { url })).toMatch(/^Navigated to /u)
+					expect(await callBrowse(client, 'save', { description: 'Opens the late page' })).toMatch(
+						/^Saved stale-edit with 1 step\./u,
+					)
+					const original = readFileSync(snapshot, 'utf8')
+					rmSync(snapshot)
+					createFifo(snapshot)
+					teardown.add(() => rmSync(snapshot, { force: true }))
+					const edit = {
+						journey: name,
+						edits: [
+							{ operation: 'add', step: { action: 'navigate', arguments: { url } }, before: 's1' },
+						],
+					}
+					const refusal = client.call('edit', edit).then(
+						() => undefined,
+						(error: unknown) => error,
+					)
+					const writer = await openFifoWriter(snapshot, { budget: 30_000 })
+					teardown.add(() => writer.close())
+					rmSync(snapshot)
+					writeFileSync(snapshot, original)
+					const store = createFileBrowserJourneyStore({ root })
+					const read = requireValue(await store.get(name), `no ${name} under ${root}`)
+					expect(read.revision).toBe(1)
+					expect(
+						(
+							await store.set(read.journey, {
+								...(read.revision === undefined ? {} : { revision: read.revision }),
+							})
+						).revision,
+					).toBe(2)
+					await writer.writeFile(original)
+					await writer.close()
+					expect(await refusal).toHaveProperty(
+						'message',
+						`Journey ${name} changed since you read it; call journeys, then edit again.`,
+					)
+					expect((await store.get(name))?.revision).toBe(2)
+				} finally {
+					await teardown.destroy()
+				}
+			},
+		)
+	})
+
+	// The server bundle reaches core through the specifier the build maps `@src/core` to. A server
+	// file that reaches core by a relative path inlines that module instead, and the bundle then holds
+	// a second copy of each binding it imports, so an `instanceof` check across the two copies fails.
+	describe('packed server bundle', () => {
+		it('recognizes branded errors across module formats and installed copies [requires the registry]', (context) => {
+			const stage = requireStage(context)
+			const copy = `${stage.installed}-error-copy`
+			cpSync(stage.installed, copy, { recursive: true })
+			const result = runNode(
+				[
+					'--input-type=module',
+					'--eval',
+					`import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
@@ -1563,19 +1582,20 @@ for (const source of copies) {
 	}
 }
 `,
-			],
-			stage.consumer,
-		)
-		expect(result.error).toBeUndefined()
-		expect(readOutput(result)).toBe('')
-		expect(result.status).toBe(0)
-	})
+				],
+				stage.consumer,
+			)
+			expect(result.error).toBeUndefined()
+			expect(readOutput(result)).toBe('')
+			expect(result.status).toBe(0)
+		})
 
-	it('imports BrowserError from the core bundle and declares no core binding of its own [requires the registry]', (context) => {
-		const stage = requireStage(context)
-		const bundle = readFileSync(join(stage.installed, 'dist/src/server/index.js'), 'utf8')
-		const core = readBundleImports(bundle, '../core/index.js')
-		expect(core.imported).toContain('BrowserError')
-		expect(core.redeclared).toStrictEqual([])
+		it('imports BrowserError from the core bundle and declares no core binding of its own [requires the registry]', (context) => {
+			const stage = requireStage(context)
+			const bundle = readFileSync(join(stage.installed, 'dist/src/server/index.js'), 'utf8')
+			const core = readBundleImports(bundle, '../core/index.js')
+			expect(core.imported).toContain('BrowserError')
+			expect(core.redeclared).toStrictEqual([])
+		})
 	})
 })

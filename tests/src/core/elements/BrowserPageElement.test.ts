@@ -6,7 +6,7 @@ import { requireValue, waitForCondition } from '@orkestrel/test'
 import { BrowserFixtureValue, createBrowserElementFixture } from '../../../setup.js'
 import { readFileSync } from 'node:fs'
 import { createBrowser } from '@src/server'
-import { requireSystemBrowser, SERVICE_BROWSER_ARGS } from '../../../setupService.js'
+import { requireSystemBrowser, SERVICE_BROWSER_ARGS } from '../../../setupServices.js'
 
 describe('real Chromium pointer settling', () => {
 	const browser = new BrowserFixtureValue<BrowserInterface | undefined>(undefined)

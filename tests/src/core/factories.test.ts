@@ -51,7 +51,7 @@ describe('createCDPClient', () => {
 		expect(typeof client.close).toBe('function')
 	})
 
-	it('connect() starts the provided transport', async () => {
+	it('starts the provided transport on connect', async () => {
 		const transport: CDPTestTransportInterface = createCDPTestTransport()
 		const client: CDPClientInterface = createCDPClient({ transport })
 
@@ -61,7 +61,7 @@ describe('createCDPClient', () => {
 		expect(client.connected).toBe(true)
 	})
 
-	it('send() routes the request through the provided transport', async () => {
+	it('routes the request through the provided transport on send', async () => {
 		const transport = createCDPTestTransport()
 		const client = createCDPClient({ transport })
 		await client.connect()
@@ -74,7 +74,7 @@ describe('createCDPClient', () => {
 		expect(transport.sent[0]?.method).toBe('Target.getTargets')
 	})
 
-	it('connected reflects the client lifecycle across connect and close', async () => {
+	it('reflects the client lifecycle across connect and close', async () => {
 		const transport = createCDPTestTransport()
 		const client = createCDPClient({ transport })
 

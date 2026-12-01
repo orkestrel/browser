@@ -14,9 +14,9 @@ import { createTeardown } from '@orkestrel/test'
 import { FileBrowserWriter } from '@src/server'
 
 const teardown = createTeardown()
-afterEach(() => teardown.destroy())
 
 describe('FileBrowserWriter', () => {
+	afterEach(() => teardown.destroy())
 	it('writes the exact bytes to an existing directory', async () => {
 		const scratch = createScratch({ prefix: 'orkestrel-browser-writer-' })
 		teardown.add(() => scratch.destroy())

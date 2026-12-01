@@ -1,5 +1,6 @@
 import type { PluginOption, UserConfig } from 'vite'
 import { mergeConfig } from 'vite'
+import { existsSync } from 'node:fs'
 import { playwright } from '@vitest/browser-playwright'
 import { defaultExclude, defineConfig } from 'vitest/config'
 import manifest from './package.json' with { type: 'json' }
@@ -443,16 +444,41 @@ export function conformance(override?: UserConfig): UserConfig {
 	return mergeOverride(project, override)
 }
 
-// The caller prepares the live external services before this project.
-// `tests/setupService.ts` verifies readiness, and the project stays out of `npm test`
-// because a real service answers it.
-export function service(override?: UserConfig): UserConfig {
+// The laws this package states about its own real tree.
+// Standalone Node proof; reads the tree without a build, install, or service.
+export function tree(override?: UserConfig): UserConfig {
 	const project: UserConfig = {
 		resolve,
 		test: {
-			name: { label: 'service', color: 'red' },
-			include: ['tests/service/**/*.test.ts'],
-			setupFiles: ['./tests/setup.ts', './tests/setupService.ts'],
+			name: { label: 'tree', color: 'magenta' },
+			include: ['tests/tree.test.ts'],
+			setupFiles: ['./tests/setup.ts', './tests/setupServer.ts'],
+			pool: 'threads',
+			isolate: false,
+			environment: 'node',
+			browser: { enabled: false },
+		},
+	}
+	return mergeOverride(project, override)
+}
+
+// The caller prepares each live external service before its project. `tests/setupServices.ts`
+// verifies readiness, `tests/setup<Service>.ts` adds one service's own setup where the file
+// exists, and no service project runs in `npm test`, because a real service answers it.
+// Vitest calls each registered factory with its invocation, so each service registers the
+// factory after this one that names it.
+export function service(name: string, override?: UserConfig): UserConfig {
+	const own = `tests/setup${name.charAt(0).toUpperCase()}${name.slice(1)}.ts`
+	const project: UserConfig = {
+		resolve,
+		test: {
+			name: { label: `service:${name}`, color: 'red' },
+			include: [`tests/services/${name}/**/*.test.ts`],
+			setupFiles: [
+				'./tests/setup.ts',
+				'./tests/setupServices.ts',
+				...(existsSync(resolveWorkspacePath(own)) ? [`./${own}`] : []),
+			],
 			environment: 'node',
 			browser: { enabled: false },
 			testTimeout: 120_000,
@@ -462,6 +488,10 @@ export function service(override?: UserConfig): UserConfig {
 		},
 	}
 	return mergeOverride(project, override)
+}
+
+export function serviceChromium(override?: UserConfig): UserConfig {
+	return service('chromium', override)
 }
 
 export function distribution(override?: UserConfig): UserConfig {
@@ -550,7 +580,8 @@ export default defineConfig({
 			setupBrowser,
 			guides,
 			conformance,
-			service,
+			tree,
+			serviceChromium,
 			distribution,
 			probe,
 			benchBrowser,

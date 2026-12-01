@@ -138,7 +138,7 @@ describe('BrowserProfiler', () => {
 		])
 	})
 
-	it('destroy stops an active profiler and is a no-op otherwise', async () => {
+	it('stops an active profiler on destroy and is a no-op otherwise', async () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'Profiler.enable')
 		replyOk(transport, 'Profiler.start')
@@ -155,7 +155,7 @@ describe('BrowserProfiler', () => {
 		expect(transport.sent.map((message) => message.method)).toContain('Profiler.stop')
 	})
 
-	it('destroy swallows a failing stop rather than rejecting', async () => {
+	it('swallows a failing stop on destroy rather than rejecting', async () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'Profiler.enable')
 		replyOk(transport, 'Profiler.start')

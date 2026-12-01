@@ -34,7 +34,7 @@ import { BrowserFixtureValue } from './setup.js'
 /**
  * Proof for `tests/setupServer.ts`.
  *
- * The subject is the Node-only test infrastructure `tests/src/server/**` and `tests/service/**`
+ * The subject is the Node-only test infrastructure `tests/src/server/**` and `tests/services/chromium/**`
  * drive: the loop-clock reader and its aligner, the port reservation helpers, the process wait,
  * the scratch registry, the browse child's first call and ending, the Chromium process table
  * reader and its teardown, the raw TCP fixtures, the in-process CDP server and the frames of each
@@ -122,7 +122,26 @@ import {
 } from '@orkestrel/test'
 import { createScratch, isRunning } from '@orkestrel/test/server'
 import {
+	appendRawBrowserMatrixRow,
+	BrowserJourneyStage,
+	BrowserLaunchDouble,
+	BrowserScenarioContext,
+	buildBrowserScenarios,
+	buildBrowserTransitions,
+	CDPTestServer,
+	collectBrowserCases,
+	createBrowserScenarioContext,
+	holdBrowserStoreLock,
+	isBrowserContextValue,
+	MCPStdioPair,
+	observeBrowserPipes,
+	openBrowseSession,
+	readBrowserMatrix,
+	readOptionalBrowserPid,
 	requireBrowserBuild,
+	stopBrowserChild,
+	TCPProxy,
+	waitForBrowserChild,
 	BrowseChild,
 	BROWSE_SOURCE_ENTRY,
 	BrowserLauncher,
@@ -137,6 +156,7 @@ import {
 	createCDPTestServer,
 	createFakeBrowserProcess,
 	createFifo,
+	collectFixtureModuleGraph,
 	createFixtureServer,
 	createStallServer,
 	createTCPProxy,
@@ -173,7 +193,7 @@ import {
 const WORKSPACE = fileURLToPath(new URL('../', import.meta.url))
 
 describe('BrowserLauncher eager U2', () => {
-	it('C1 scripts distinct context identities, scoped downloads, disposal, and browser ownership', async () => {
+	it('scripts distinct context identities, scoped downloads, disposal, and browser ownership', async () => {
 		const launcher = new BrowserLauncher()
 		launcher.launch({})
 		const browser = requireValue(launcher.browsers[0])
@@ -212,7 +232,7 @@ describe('BrowserLauncher eager U2', () => {
 		expect(browser.destroys).toBe(1)
 	})
 
-	it('C1 source entry starts and validates without the built bundle', async () => {
+	it('starts and validates the source entry without the built bundle', async () => {
 		const scratch = createScratch()
 		const child = new BrowseChild(scratch.write('browse.ts', BROWSE_SOURCE_ENTRY), scratch.path, {
 			BROWSE_CONTEXTS: '0',
@@ -407,11 +427,11 @@ describe('BrowserLauncher eager U2', () => {
 			await refusing.destroy()
 		}
 	})
-})
 
-afterAll(async () => {
-	await destroyFakeBrowsers()
-	await destroyTempDirectories()
+	afterAll(async () => {
+		await destroyFakeBrowsers()
+		await destroyTempDirectories()
+	})
 })
 
 // === Ports
@@ -1352,29 +1372,10 @@ describe('FIXTURE_DOCUMENT_IMPORTS', () => {
 	})
 
 	it('names every bare specifier the served modules import, walking every relative import to a served module', async () => {
-		const pending = [...Object.values(FIXTURE_DOCUMENT_IMPORTS), FIXTURE_REGISTRY_MODULE]
-		const visited = new Set<string>()
-		const bare = new Set<string>()
-		const unserved: string[] = []
-		while (true) {
-			const path = pending.pop()
-			if (path === undefined) break
-			if (visited.has(path)) continue
-			visited.add(path)
-			const source = await loadFixtureModule(path)
-			if (source === undefined) {
-				unserved.push(path)
-				continue
-			}
-			for (const match of source.matchAll(
-				/(?:^|\n)\s*(?:import|export)\s[^;]*?from\s*["']([^"']+)["']/g,
-			)) {
-				const specifier = requireValue(match[1])
-				if (specifier.startsWith('.'))
-					pending.push(new URL(specifier, `http://127.0.0.1${path}`).pathname)
-				else bare.add(specifier)
-			}
-		}
+		const { visited, bare, unserved } = await collectFixtureModuleGraph([
+			...Object.values(FIXTURE_DOCUMENT_IMPORTS),
+			FIXTURE_REGISTRY_MODULE,
+		])
 
 		expect(visited).toContain('/node_modules/@orkestrel/mcp/dist/src/core/index.js')
 		expect(bare).toContain('@orkestrel/sse')
@@ -1748,5 +1749,124 @@ describe('conformance infrastructure', () => {
 			'webmcp/imperative/register_tool_name_validation.https.html',
 		)
 		expect(WEBMCP_WPT_ENTRIES).toContain('webmcp/declarative/executeTool-no-autosubmit.https.html')
+	})
+})
+
+describe('setupServer lock, proxy, cdp, pipe, child, and matrix helpers', () => {
+	it('holds and releases store locks and detects optional browser pids', async () => {
+		const scratch = createScratch()
+		try {
+			const lock = join(scratch.path, 'item', 'journey.lock')
+			await holdBrowserStoreLock(lock, async () => {
+				expect(existsSync(lock)).toBe(true)
+			})
+			expect(existsSync(lock)).toBe(false)
+			expect(readOptionalBrowserPid(scratch, 'missing.pid')).toBeUndefined()
+			scratch.write('empty.pid', '  \n')
+			expect(readOptionalBrowserPid(scratch, 'empty.pid')).toBeUndefined()
+			scratch.write('live.pid', '4242\n')
+			expect(readOptionalBrowserPid(scratch, 'live.pid')).toBe(4242)
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('constructs TCPProxy and CDPTestServer directly, tracks pipes, and checks BrowserLaunchDouble', async () => {
+		const port = await reservePort()
+		const proxy = new TCPProxy(port)
+		const peer = new CDPTestServer()
+		expect(() => peer.port).toThrow('CDP test server has not started')
+		await peer.start()
+		await proxy.start('127.0.0.1', peer.port)
+		await expect(proxy.start('127.0.0.1', peer.port)).rejects.toThrow('already started')
+		await proxy.stop()
+		await peer.close()
+
+		const pipes = new Set<number>()
+		const hook = observeBrowserPipes(pipes)
+		const child = spawn(
+			process.execPath,
+			['-e', 'process.send?.("ready");setTimeout(()=>{},5000)'],
+			{
+				stdio: ['pipe', 'ignore', 'ignore', 'ipc'],
+				windowsHide: true,
+			},
+		)
+		try {
+			expect(await waitForBrowserChild(child)).toBe('ready')
+			expect(pipes.size).toBeGreaterThanOrEqual(1)
+		} finally {
+			await stopBrowserChild(child)
+			await stopBrowserChild(child)
+			hook.disable()
+		}
+
+		const double = new BrowserLaunchDouble({}, Promise.resolve(), undefined, {})
+		expect(double.status).toBe('idle')
+		expect(double.engine).toBe('chromium')
+		await double.connect()
+		expect(double.connects).toBe(1)
+		expect(double.status).toBe('connected')
+		await double.disconnect()
+		await double.destroy()
+		expect(double.destroyed).toBe(true)
+	})
+
+	it('drives MCPStdioPair, openBrowseSession, BrowserJourneyStage, and isBrowserContextValue', async () => {
+		const pair = new MCPStdioPair()
+		const pending = pair.request(9, 'ping')
+		pair.output.write(`${JSON.stringify({ jsonrpc: '2.0', id: 9, result: { ok: true } })}\n`)
+		expect(await pending).toEqual({ ok: true })
+		expect(pair.answered).toContain(9)
+
+		const session = await openBrowseSession()
+		try {
+			expect(session.browser.status).toBe('connected')
+			expect(existsSync(session.profile)).toBe(true)
+		} finally {
+			await session.teardown.destroy()
+		}
+
+		expect(
+			isBrowserContextValue({ create: () => undefined, pages: () => [], destroy: () => undefined }),
+		).toBe(true)
+		expect(isBrowserContextValue({})).toBe(false)
+		const scratch = createScratch()
+		try {
+			const stage = new BrowserJourneyStage(scratch, WORKSPACE)
+			expect(stage.path).toBe(scratch.path)
+			const loaded = stage.load(
+				'journey-check.mjs',
+				'export const actions = [{ receipt: "Done." }]; export async function execute() {}',
+			)
+			expect(loaded.receipts()).toEqual(['Done.'])
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('reads and mutates the browser matrix and collects real BrowserScenarioContext cases', async () => {
+		const matrix = readBrowserMatrix('browser')
+		expect(matrix.scope).toBe('browser')
+		expect(buildBrowserTransitions(matrix)).toHaveLength(64)
+		expect(buildBrowserScenarios(matrix)).toHaveLength(64)
+		const mutated = appendRawBrowserMatrixRow(
+			'browser',
+			'| R99 | idle | connect | today | | idle | no throw |',
+			['R27'],
+		)
+		expect(mutated.rows.some((row) => row.id === 'R99')).toBe(true)
+		expect(mutated.rows.some((row) => row.id === 'R27')).toBe(false)
+
+		const context = await createBrowserScenarioContext()
+		try {
+			expect(context).toBeInstanceOf(BrowserScenarioContext)
+			expect(context.readState()).toBe('idle')
+			await context.arrange('connectedOwned')
+			expect(context.readState()).toBe('connectedOwned')
+		} finally {
+			await context.cleanup()
+		}
+		expect(await collectBrowserCases()).toHaveLength(64)
 	})
 })

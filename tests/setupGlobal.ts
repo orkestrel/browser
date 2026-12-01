@@ -46,7 +46,7 @@ export interface BrowserServerModuleInterface {
 	): Pick<BrowserInterface, 'connect' | 'discover' | 'destroy'>
 }
 
-/** Describes the `tests/setupService.ts` exports the launcher loads beside it. */
+/** Describes the `tests/setupServices.ts` exports the launcher loads beside it. */
 export interface BrowserServiceModuleInterface {
 	readonly SERVICE_BROWSER_ARGS: readonly string[]
 	requireSystemBrowser(options?: SystemBrowserOptions): SystemBrowser
@@ -127,7 +127,7 @@ export async function createBrowserLauncher(
 	})
 	try {
 		const server: unknown = await runner.ssrLoadModule('/src/server/index.ts')
-		const service: unknown = await runner.ssrLoadModule('/tests/setupService.ts')
+		const service: unknown = await runner.ssrLoadModule('/tests/setupServices.ts')
 		if (!isBrowserServerModule(server) || !isBrowserServiceModule(service)) {
 			throw new Error(
 				'the launcher modules lack createBrowser, service flags, requireSystemBrowser, or reservePort',

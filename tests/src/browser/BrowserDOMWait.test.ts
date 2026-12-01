@@ -62,8 +62,9 @@ describe('BrowserDOMWait', () => {
 		expect(await waiting).toBe(true)
 		expect(checks.count - initial).toBe(2)
 	})
-	for (const ending of ['settle', 'abort', 'deadline']) {
-		it(`aborts every root listener signal after ${ending}`, async () => {
+	it.each(['settle', 'abort', 'deadline'])(
+		'aborts every root listener signal after %s',
+		async (ending) => {
 			const document = createProbeDocument('<div></div>')
 			const shadow = requireValue(document.querySelector('div')).attachShadow({ mode: 'open' })
 			const listeners = [document, shadow].flatMap((root) =>
@@ -87,18 +88,20 @@ describe('BrowserDOMWait', () => {
 				)
 			for (const listener of listeners)
 				expect(requireValue(listener.calls[0]?.[0]).aborted).toBe(false)
-			if (ending === 'settle') {
+			for (const _ of ending === 'settle' ? [true] : []) {
 				ready.value = true
 				shadow.dispatchEvent(new Event('transitionend', { composed: false }))
-			} else if (ending === 'abort') controller.abort(new Error('stopped'))
+			}
+			for (const _ of ending === 'abort' ? [true] : []) controller.abort(new Error('stopped'))
 			const result = await waiting
 			expect(result).toBe(ending === 'settle' ? 'done' : ending === 'abort' ? 'stopped' : 'TIMEOUT')
 			for (const listener of listeners)
 				expect(requireValue(listener.calls[0]?.[0]).aborted).toBe(true)
-		})
-	}
-	for (const name of ['transitionend', 'animationend']) {
-		it(`wakes on ${name} in the document and a non-composed shadow root, and releases listeners`, async () => {
+		},
+	)
+	it.each(['transitionend', 'animationend'])(
+		'wakes on %s in the document and a non-composed shadow root, and releases listeners',
+		async (name) => {
 			const document = createProbeDocument('<div></div>')
 			const shadow = requireValue(document.querySelector('div')).attachShadow({ mode: 'open' })
 			for (const root of [document, shadow]) {
@@ -121,8 +124,11 @@ describe('BrowserDOMWait', () => {
 				root.dispatchEvent(new Event(name))
 				expect(checks.count).toBe(settled)
 			}
-		})
-		it(`releases ${name} on a departed shadow root`, async () => {
+		},
+	)
+	it.each(['transitionend', 'animationend'])(
+		'releases %s on a departed shadow root',
+		async (name) => {
 			const document = createProbeDocument('<div></div>')
 			const host = requireValue(document.querySelector('div'))
 			const shadow = host.attachShadow({ mode: 'open' })
@@ -155,8 +161,8 @@ describe('BrowserDOMWait', () => {
 			ready.value = true
 			document.dispatchEvent(new Event(name))
 			await pending
-		})
-	}
+		},
+	)
 	it('resolves at once when the check already holds', async () => {
 		const probe = createProbeDocument('<p id="ready">ready</p>')
 		const found = await new BrowserDOMWait({
@@ -323,7 +329,7 @@ describe('BrowserDOMWait', () => {
 		).rejects.toThrow('early')
 	})
 
-	it('does no work after a roots callback aborts the wait mid-reconciliation', async () => {
+	it('performs no work after a roots callback aborts the wait mid-reconciliation', async () => {
 		const probe = createProbeDocument('<main></main>')
 		const controller = new AbortController()
 		const checks = createRecorder<[]>()

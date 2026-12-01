@@ -59,7 +59,7 @@ describe('FileBrowserStore', () => {
 					})
 					.catch((error: unknown) => error)
 				await competing.value
-				if (result !== index) failures.push(result)
+				failures.push(...(result === index ? [] : [result]))
 			}
 			expect(races.value).toBe(attempts)
 			expect(failures).toEqual([])

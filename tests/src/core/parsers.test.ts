@@ -274,7 +274,7 @@ describe('snapshot value parsers', () => {
 })
 
 describe('journey parsers', () => {
-	it('round trips the journey and run through JSON', () => {
+	it('parses the journey and run after a JSON round trip', () => {
 		expect(parseBrowserJourney(JSON.parse(JSON.stringify(BROWSER_JOURNEY_FIXTURE)))).toEqual(
 			BROWSER_JOURNEY_FIXTURE,
 		)

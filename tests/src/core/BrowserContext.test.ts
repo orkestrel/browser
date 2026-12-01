@@ -27,7 +27,8 @@ import {
 // === BrowserContext
 
 describe('BrowserContext', () => {
-	it('eager U3 shares the context allocator across create and sync while defaults stay independent', async () => {
+	// Eager U3
+	it('shares the context allocator across create and sync while defaults stay independent', async () => {
 		const shared = { reference: createReferenceSequence() }
 		for (const options of [shared, undefined]) {
 			const references: Array<string | undefined> = []
@@ -51,8 +52,7 @@ describe('BrowserContext', () => {
 				replyOk(transport, 'Target.createTarget', { targetId: 'main' })
 				const context = new BrowserContext(client, { ...options })
 				try {
-					if (attached) await context.create()
-					else await context.sync([createTarget({ id: 'main' })])
+					await (attached ? context.create() : context.sync([createTarget({ id: 'main' })]))
 					const page = requireValue(context.page(), 'context page')
 					await page.elements.outline()
 					references.push(page.elements.elements()[0]?.reference)
@@ -365,7 +365,7 @@ describe('BrowserContext', () => {
 			expect(sent?.params).toEqual({ width: 400, height: 300, deviceScaleFactor: 1, mobile: false })
 		})
 
-		it('sync([]) on a context holding pages closes all pages and empties pages()', async () => {
+		it('`sync([])` closes all pages on a context holding pages and empties pages()', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptCDPAttach(transport)
 			replyOk(transport, 'Target.detachFromTarget')
@@ -1673,7 +1673,8 @@ describe('BrowserContext', () => {
 	})
 
 	describe('close()', () => {
-		it('C1 resolves close and confirms disposal after a refused page target close', async () => {
+		// C1
+		it('resolves close and confirms disposal after a refused page target close', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptCDPAttach(transport)
 			replyOk(transport, 'Target.createTarget', { targetId: 'target-disposal' })
@@ -1697,7 +1698,8 @@ describe('BrowserContext', () => {
 			}
 		})
 
-		it('C1 distinguishes unconfirmed disposal from wrapper-only destruction', async () => {
+		// C1
+		it('distinguishes unconfirmed disposal from wrapper-only destruction', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			transport.onSend('Target.disposeBrowserContext', (message) =>
 				transport.fail(message.id, 'disposal refused'),

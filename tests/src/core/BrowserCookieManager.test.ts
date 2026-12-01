@@ -9,8 +9,8 @@ describe('BrowserCookieManager', () => {
 		'refuses an empty removal filter with explicit undefined %j before traffic',
 		async (explicit) => {
 			const filter = {}
-			if (explicit)
-				for (const key of ['name', 'domain', 'path']) Reflect.set(filter, key, undefined)
+			for (const key of explicit ? ['name', 'domain', 'path'] : [])
+				Reflect.set(filter, key, undefined)
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Storage.getCookies', { cookies: [] })
 			replyOk(transport, 'Storage.clearCookies')

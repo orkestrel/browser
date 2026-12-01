@@ -7,19 +7,19 @@ import type {
 	CDPClientInterface,
 } from '@src/core'
 import type { ToolManagerInterface } from '@orkestrel/tool'
-import type { FixtureServerInterface } from '../setupServer.js'
+import type { FixtureServerInterface } from '../../setupServer.js'
 import {
 	BrowserFixtureValue,
 	BROWSER_READING_HTML,
 	BROWSER_READING_STRUCTURE_HTML,
-} from '../setup.js'
+} from '../../setup.js'
 import { renderBrowserLine } from '@src/core'
 import {
 	SERVICE_READING_SUBMISSIONS,
 	SERVICE_STORE_PARAGRAPHS,
 	SERVICE_LINE_VIEW_RECORDS,
 	SERVICE_LINE_VIEW_REPLIES,
-} from '../setupService.js'
+} from '../../setupServices.js'
 import { BROWSER_SUBMIT_KEY } from '@src/core'
 import { describe, it, expect, afterAll, afterEach, beforeAll, beforeEach } from 'vitest'
 import { createBrowser, createWebSocketCDPTransport } from '@src/server'
@@ -44,7 +44,7 @@ import {
 	createTempDirectory,
 	FIXTURE_CHECKOUT_CODE,
 	reservePort,
-} from '../setupServer.js'
+} from '../../setupServer.js'
 import {
 	extractOutlineRows,
 	collectOutlineEntries,
@@ -58,7 +58,7 @@ import {
 	SERVICE_EDITABLE_HTML,
 	SERVICE_TRACKING_HTML,
 	SERVICE_TOGGLE_HTML,
-} from '../setupService.js'
+} from '../../setupServices.js'
 import {
 	BROWSER_JOURNEY_SERVICE_CASES,
 	BROWSER_JOURNEY_COMBOBOX_HTML,
@@ -66,7 +66,7 @@ import {
 	BROWSER_JOURNEY_POPUP_LINK_HTML,
 	extractBrowserPage,
 	requireBrowserJourneyElement,
-} from '../setup.js'
+} from '../../setup.js'
 
 describe('BrowserToolset over a real page through createToolManager().execute', () => {
 	const teardown = createTeardown()
@@ -123,27 +123,26 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 				toolsets.push(toolset)
 				await toolset.start()
 				const target = { role: 'combobox', name: 'Destination' }
-				if (direct) {
-					const element = await requireBrowserJourneyElement(page, target)
-					receipts.push(
-						requireToolText(
-							await toolset.tools.execute({
-								id: 's1',
-								name: 'type',
-								arguments: { ref: element.reference, text: 'Harbor' },
-							}),
-						).split('\n\n')[0] ?? '',
-					)
-				} else
-					receipts.push(
-						(
-							await toolset.follow('s1', {
-								action: 'type',
-								target,
-								arguments: { text: 'Harbor' },
-							})
-						).receipt,
-					)
+				receipts.push(
+					direct
+						? (requireToolText(
+								await toolset.tools.execute({
+									id: 's1',
+									name: 'type',
+									arguments: {
+										ref: (await requireBrowserJourneyElement(page, target)).reference,
+										text: 'Harbor',
+									},
+								}),
+							).split('\n\n')[0] ?? '')
+						: (
+								await toolset.follow('s1', {
+									action: 'type',
+									target,
+									arguments: { text: 'Harbor' },
+								})
+							).receipt,
+				)
 				expect(await page.evaluate('document.querySelector("input").value')).toBe('Harbor')
 			}
 			expect(maskBrowserReferences(receipts[1] ?? '')).toBe(
@@ -197,14 +196,13 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 						name: scenario.action,
 						arguments: target === undefined ? args : { ...args, ref: target.reference },
 					}
-					if (direct) {
-						toolset.emitter.on('action', (action) => observed.push(action))
-						receipts.push(requireToolText(await toolset.tools.execute(call)))
-					} else {
-						const performed = await toolset.execute(call)
-						observed.push(requireValue(performed.action))
-						receipts.push(requireToolText(performed.result))
-					}
+					await (direct
+						? (toolset.emitter.on('action', (action) => observed.push(action)),
+							toolset.tools.execute(call).then((result) => receipts.push(requireToolText(result))))
+						: toolset.execute(call).then((performed) => {
+								observed.push(requireValue(performed.action))
+								receipts.push(requireToolText(performed.result))
+							}))
 				}
 				expect(maskBrowserReferences(receipts[1] ?? '')).toBe(
 					maskBrowserReferences(receipts[0] ?? ''),
@@ -227,12 +225,11 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 				const actions: BrowserAction[] = []
 				toolset.emitter.on('action', (action) => actions.push(action))
 				const call = { id: 's1', name: 'click', arguments: { ref: target.reference } }
-				if (direct) await toolset.tools.execute(call)
-				else await toolset.execute(call)
+				await (direct ? toolset.tools.execute(call) : toolset.execute(call))
 				expect(actions[0]?.outcome).toBe('interrupted')
-				if (direct)
-					await toolset.tools.execute({ id: 's2', name: 'dialog', arguments: { accept: true } })
-				else await toolset.follow('s2', { action: 'dialog', arguments: { accept: true } })
+				await (direct
+					? toolset.tools.execute({ id: 's2', name: 'dialog', arguments: { accept: true } })
+					: toolset.follow('s2', { action: 'dialog', arguments: { accept: true } }))
 				await toolset.follow('s3', { action: 'press', arguments: { key: 'Escape' } })
 				expect(actions.map((action) => action.outcome)).toEqual(['interrupted', 'done', 'done'])
 				observed.push(actions)
@@ -263,14 +260,13 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 				toolsets.push(toolset)
 				await toolset.start()
 				toolset.emitter.on('action', (action) => actions.push(action))
-				if (direct)
-					await toolset.tools.execute({ id: 's1', name: 'switch', arguments: { tab: 't2' } })
-				else
-					await toolset.follow('s1', {
-						action: 'switch',
-						arguments: {},
-						tab: { title: 'Details', url: fixtures.required.url('/popup/child') },
-					})
+				await (direct
+					? toolset.tools.execute({ id: 's1', name: 'switch', arguments: { tab: 't2' } })
+					: toolset.follow('s1', {
+							action: 'switch',
+							arguments: {},
+							tab: { title: 'Details', url: fixtures.required.url('/popup/child') },
+						}))
 			}
 			expect(actions[1]?.receipt).toBe(actions[0]?.receipt)
 			expect(actions[1]?.arguments).toEqual({ tab: 't2' })
@@ -299,14 +295,13 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 					name: 'Open details',
 				})
 				const call = { id: 's1', name: 'click', arguments: { ref: target.reference } }
-				if (direct) {
-					toolset.emitter.on('action', (action) => actions.push(action))
-					results.push(requireToolText(await toolset.tools.execute(call)))
-				} else {
-					const performed = await toolset.execute(call)
-					actions.push(requireValue(performed.action))
-					results.push(requireToolText(performed.result))
-				}
+				await (direct
+					? (toolset.emitter.on('action', (action) => actions.push(action)),
+						toolset.tools.execute(call).then((result) => results.push(requireToolText(result))))
+					: toolset.execute(call).then((performed) => {
+							actions.push(requireValue(performed.action))
+							results.push(requireToolText(performed.result))
+						}))
 				expect(toolset.view).not.toBe(page)
 				expect(toolset.view.url).toBe(child)
 				expect(context.pages()).toContain(toolset.view)
@@ -322,7 +317,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		})
 	})
 
-	it('audit repair 14: captures all 5000 paragraph nodes repeatedly', async () => {
+	// Audit repair 14
+	it('captures all 5000 paragraph nodes repeatedly', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		await page.evaluate(`document.body.innerHTML = '<p>Ordinary capture material</p>'.repeat(5000)`)
@@ -331,7 +327,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 			expect(outline.lines).toHaveLength(5000)
 		}
 	})
-	it('audit repair 1: the receipt and error redaction layer protects unnumbered text', async () => {
+	// Audit repair 1
+	it('protects unnumbered text through the receipt and error redaction layer', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		const secret = 'private-receipt-4821'
@@ -365,7 +362,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		})
 		expect(refused.success ? '' : refused.error).not.toContain(secret)
 	})
-	it('audit repair 1: a numeric secret preserves addressed rows and continuation', async () => {
+	// Audit repair 1
+	it('preserves addressed rows and continuation with a numeric secret', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		await page.evaluate(
@@ -395,8 +393,9 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 			expect(result.length).toBeLessThanOrEqual(4000)
 		}
 	})
+	// Audit repair 1
 	it.each([' Tide4821', 'Tide4821 ', 'Tide  4821', 'Tide\n4821'])(
-		'audit repair 1: whitespace secret %j never reaches a receipt or window',
+		'keeps whitespace secret %j out of receipts and windows',
 		async (secret) => {
 			const page = await browser.required.create({ url: fixtures.required.url('/form') })
 			opened.push(page)
@@ -419,7 +418,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 			expect(await page.evaluate('document.querySelector("textarea").value')).toBe(secret)
 		},
 	)
-	it('audit repair 3: refused captures preserve the last delivered projection and pending move note', async () => {
+	// Audit repair 3
+	it('preserves the last delivered projection and pending move note on refused captures', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		await page.evaluate(`document.body.innerHTML = '<p>Original</p>'.repeat(110)`)
@@ -442,7 +442,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		expect(result).toContain('The view moved to a new tab.')
 		expect(await toolset.read({ from: 20 })).not.toContain('The view moved to a new tab.')
 	})
-	it('audit repair 6: wait opens at text spanning wrapped lines and quoted names', async () => {
+	// Audit repair 6
+	it('opens wait at text spanning wrapped lines and quoted names', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		await page.evaluate(
@@ -466,7 +467,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		expect(quoted).toMatch(/\n33: button "Say \\"yes\\"" \[ref=e\d+\]/)
 		expect(quoted).not.toContain('\n1: ')
 	})
-	it('reading campaign: projects controls, redacts typed secrets in the receipt and the following window', async () => {
+	// Reading campaign
+	it('projects controls and redacts typed secrets in the receipt and following window', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		await page.evaluate(`document.body.innerHTML = ${JSON.stringify(BROWSER_READING_HTML)}`)
@@ -497,7 +499,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		expect(await page.evaluate('document.querySelector("input[type=text]").value')).toBe(secret)
 	})
 
-	it('reading campaign: keeps distinct heading links, table references, escaped images and clamped levels', async () => {
+	// Reading campaign
+	it('keeps distinct heading links, table references, escaped images and clamped levels', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		await page.evaluate(
@@ -516,8 +519,9 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		])
 	})
 
+	// Line redesign
 	it.each(SERVICE_LINE_VIEW_RECORDS)(
-		'line redesign: equals the measured bytes of $record',
+		'equals the measured bytes of $record',
 		async ({ html, expected, record }) => {
 			const route = record.includes('paging') ? '/policy' : '/'
 			const context = await browser.required.isolate()
@@ -553,7 +557,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 			expect(await toolset.read({ from: 1 })).not.toContain('The page changed since the last view')
 		},
 	)
-	it('element best-match: policy token keeps the plain miss and window at 34', async () => {
+	// Element best-match
+	it('keeps the plain miss and window at 34 under the policy token', async () => {
 		const record = requireValue(
 			SERVICE_LINE_VIEW_RECORDS.find((row) => row.record.includes('paging')),
 		)
@@ -600,7 +605,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		)
 		expect(miss.length).toBeLessThanOrEqual(BROWSER_TOOL_LIMIT)
 	})
-	it('element best-match: equals the measured cart range-miss reply and type refusal', async () => {
+	// Element best-match
+	it('equals the measured cart range-miss reply and type refusal', async () => {
 		const record = requireValue(
 			SERVICE_LINE_VIEW_RECORDS.find((row) => row.record.includes('cart')),
 		)
@@ -628,7 +634,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 			error: SERVICE_LINE_VIEW_REPLIES.refusal.expected,
 		})
 	})
-	it('reading campaign: returns complete bounded numbered windows, continuation, search, and a changed continuation', async () => {
+	// Reading campaign
+	it('returns complete bounded numbered windows, continuation, search, and a changed continuation', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		await page.evaluate(
@@ -658,7 +665,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 			expect((await toolset.tools.execute({ id: name, name, arguments: {} })).success).toBe(false)
 	})
 
-	it('reading campaign: budgets receipts exactly and opens wait at the matching line', async () => {
+	// Reading campaign
+	it('budgets receipts exactly and opens wait at the matching line', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		await page.evaluate(
@@ -713,12 +721,13 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		expect(long).toMatch(/\[lines 1–\d+ of \d+;.*call read with from \d+ for more\]$/)
 	})
 
+	// Reading campaign
 	it.each(
 		['click', 'type', 'press'].flatMap((action) =>
 			['_self', '_parent', '_top'].map((target) => ({ action, target })),
 		),
 	)(
-		'reading campaign: $action settles a real frame form targeting $target exactly once',
+		'settles a real frame form targeting $target exactly once on $action',
 		async ({ action, target }) => {
 			const page = await browser.required.create({ url: fixtures.required.url('/form') })
 			opened.push(page)
@@ -752,8 +761,9 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		},
 	)
 
+	// Reading campaign
 	it.each(['type', 'press'])(
-		'reading campaign: %s reports an Enter without a form and releases its observer',
+		'reports an Enter without a form on %s and releases its observer',
 		async (action) => {
 			const page = await browser.required.create({ url: fixtures.required.url('/form') })
 			opened.push(page)
@@ -782,7 +792,8 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		},
 	)
 
-	it('reading campaign: keeps ordinary ollama store paragraphs whole and reconstructs every continued line', async () => {
+	// Reading campaign
+	it('keeps ordinary ollama store paragraphs whole and reconstructs every continued line', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		await page.evaluate(
@@ -797,7 +808,7 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 			readonly rows: readonly string[]
 			readonly next: number | undefined
 		}> = []
-		for (;;) {
+		do {
 			const from = windows.at(-1)?.next ?? 1
 			const result = await toolset.read({ from })
 			expect(result.length).toBeLessThanOrEqual(BROWSER_TOOL_LIMIT)
@@ -808,15 +819,15 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 				rows: rows.map((line) => line.replace(/^\d+: /, '')),
 				next: next === undefined ? undefined : Number(next),
 			})
-			if (next === undefined) break
-			expect(Number(next)).toBe(from + rows.length)
-		}
+			expect(next === undefined || Number(next) === from + rows.length).toBe(true)
+		} while (windows.at(-1)?.next !== undefined)
 		const reconstructed = windows.flatMap((window) => window.rows)
 		expect(reconstructed).toEqual(SERVICE_STORE_PARAGRAPHS)
 	})
 
+	// Reading campaign
 	it.each(SERVICE_READING_SUBMISSIONS)(
-		'reading campaign: settles $name handled submission and releases the observer',
+		'settles $name handled submission and releases the observer',
 		async ({ code, changed }) => {
 			const page = await browser.required.create({ url: fixtures.required.url('/form') })
 			opened.push(page)
@@ -849,8 +860,9 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		},
 	)
 
+	// Reading campaign
 	it.each(['click', 'type', 'press'])(
-		'reading campaign: %s observes the handled submission before synchronous handlers',
+		'observes the handled submission on %s before synchronous handlers',
 		async (action) => {
 			const page = await browser.required.create({ url: fixtures.required.url('/form') })
 			opened.push(page)
@@ -881,8 +893,9 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 		},
 	)
 
+	// Reading campaign
 	it.each(['navigation', 'dialog', 'abort', 'detach'])(
-		'reading campaign: releases submission observation on %s',
+		'releases submission observation on %s',
 		async (outcome) => {
 			const page = await browser.required.create({ url: fixtures.required.url('/form') })
 			opened.push(page)
@@ -896,14 +909,11 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 							? 'setTimeout(() => frameElement.remove(), 200)'
 							: ''
 			const html = '<form><label>Name<input></label><button>Submit</button></form>'
-			if (outcome === 'detach')
-				await page.evaluate(
-					`(() => { document.body.innerHTML = '<h1>Frame removed</h1>'; const frame = document.createElement('iframe'); frame.srcdoc = ${JSON.stringify(html + `<script>document.querySelector('form').onsubmit = event => { event.preventDefault(); ${code} }</script>`)}; document.body.append(frame) })()`,
-				)
-			else
-				await page.evaluate(
-					`(() => { document.body.innerHTML = ${JSON.stringify(html)}; document.querySelector('form').onsubmit = event => { event.preventDefault(); ${code} } })()`,
-				)
+			await page.evaluate(
+				outcome === 'detach'
+					? `(() => { document.body.innerHTML = '<h1>Frame removed</h1>'; const frame = document.createElement('iframe'); frame.srcdoc = ${JSON.stringify(html + `<script>document.querySelector('form').onsubmit = event => { event.preventDefault(); ${code} }</script>`)}; document.body.append(frame) })()`
+					: `(() => { document.body.innerHTML = ${JSON.stringify(html)}; document.querySelector('form').onsubmit = event => { event.preventDefault(); ${code} } })()`,
+			)
 			const toolset = createBrowserToolset(page)
 			toolsets.push(toolset)
 			await toolset.start()
@@ -913,7 +923,7 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 				{ id: 'submit', name: 'click', arguments: { ref: requireValue(buttons[0]).reference } },
 				{ signal: controller.signal },
 			)
-			if (outcome === 'abort') {
+			for (const _ of outcome === 'abort' ? [true] : []) {
 				await waitForCondition(
 					'submission reached the real observer',
 					async () =>
@@ -940,7 +950,7 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 				BROWSER_TOOL_LIMIT,
 			)
 			expect(page.url).toBe(outcome === 'navigation' ? destination : fixtures.required.url('/form'))
-			if (outcome === 'dialog')
+			for (const _ of outcome === 'dialog' ? [true] : [])
 				requireToolText(
 					await toolset.tools.execute({
 						id: 'answer',
@@ -1137,7 +1147,7 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 			toolsets.push(toolset)
 			await toolset.start()
 			const pages: Array<ReturnType<typeof extractBrowserPage>> = []
-			for (;;) {
+			do {
 				const from = pages.at(-1)?.next ?? 1
 				const paged = extractBrowserPage(
 					requireToolText(
@@ -1147,8 +1157,7 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 				expect(paged.start).toBe(from)
 				expect(paged.body.length).toBeLessThanOrEqual(BROWSER_TOOL_LIMIT)
 				pages.push(paged)
-				if (paged.next === undefined) break
-			}
+			} while (pages.at(-1)?.next !== undefined)
 			const bodies = pages.map((entry) => entry.body)
 			expect(bodies.length).toBeGreaterThan(1)
 			expect(bodies.join('\n')).toBe(

@@ -300,7 +300,7 @@ describe('element helpers', () => {
 		})
 	})
 
-	it.each(BROWSER_ELEMENT_NAME_CASES)('$title', ({ query, expected }) => {
+	it.each(BROWSER_ELEMENT_NAME_CASES)('matches $title', ({ query, expected }) => {
 		const rows = readBrowserAccessibility(BROWSER_ELEMENT_NAME_AX_FIXTURE).nodes.map((node) => ({
 			...node,
 			session: 'main',
@@ -755,7 +755,7 @@ describe('evaluation result helpers', () => {
 		)
 
 		expect(result.success).toBe(false)
-		if (result.success) return
+		if (result.success) throw new Error('Expected result-limit sentinel error')
 		expect(isBrowserError(result.error) && result.error.code === 'RESULT_LIMIT').toBe(true)
 		expect(
 			isBrowserError(result.error) && result.error.code === 'RESULT_LIMIT'
@@ -792,7 +792,7 @@ describe('readBrowserWorld', () => {
 			const result = attempt(() => readBrowserWorld(reply, 'frame-1'))
 
 			expect(result.success).toBe(false)
-			if (result.success) return
+			if (result.success) throw new Error('Expected malformed world reply error')
 			expect(result.error).toBeInstanceOf(BrowserError)
 			expect(result.error instanceof BrowserError ? result.error.context : undefined).toEqual({
 				frame: 'frame-1',
@@ -853,10 +853,9 @@ describe('extractBrowserSlice', () => {
 	it('concatenates successive slices back into the text, each within the limit', () => {
 		const source = ['a'.repeat(7), 'b'.repeat(2), 'c'.repeat(11), '', 'd'.repeat(3)].join('\n')
 		const slices: BrowserReadResult[] = []
-		while (true) {
+		while ((slices.at(-1)?.offset ?? 0) + (slices.at(-1)?.text.length ?? 0) < source.length) {
 			const previous = slices.at(-1)
 			const offset = previous === undefined ? 0 : previous.offset + previous.text.length
-			if (offset >= source.length) break
 			const slice = extractBrowserSlice(source, offset, 5)
 			expect(slice.text.length).toBeGreaterThan(0)
 			expect(slice.text.length).toBeLessThanOrEqual(5)
@@ -1137,7 +1136,7 @@ describe('settleBrowserTeardown', () => {
 })
 
 describe('journey editing and rendering', () => {
-	it('journey start: removing s1 retains the start and renders it before parameters', () => {
+	it('`journey.start` retains the start when removing s1 and renders it before parameters', () => {
 		const journey = { ...BROWSER_JOURNEY_FIXTURE, start: 'https://shop.example.test/catalogue' }
 		const edited = editBrowserJourney(journey, [{ operation: 'remove', id: 's1' }])
 		expect(edited.start).toBe(journey.start)
@@ -1548,7 +1547,8 @@ describe('write conditions and page lifecycle', () => {
 })
 
 describe('line projection and whole windows', () => {
-	it('miss placement: reserves the plain miss immediately before the footer', () => {
+	// Miss placement
+	it('reserves the plain miss immediately before the footer', () => {
 		const lines: readonly BrowserLine[] = [
 			'Policy details',
 			'Other details',
@@ -1574,7 +1574,8 @@ describe('line projection and whole windows', () => {
 			'\nNo line matches "missing".\n[lines 1–3',
 		)
 	})
-	it('miss placement: leaves an in-range hit under the header unchanged', () => {
+	// Miss placement
+	it('leaves an in-range hit under the header unchanged', () => {
 		const lines: readonly BrowserLine[] = [
 			{ spans: [{ category: 'text', text: 'Policy details' }] },
 			{ spans: [{ category: 'text', text: 'Other details' }] },
@@ -1588,7 +1589,8 @@ describe('line projection and whole windows', () => {
 			'page "Policy" / (2 lines)\n1 line matches "policy": 1\n1: Policy details\n2: Other details\n[lines 1–2 of 2; the whole page]',
 		)
 	})
-	it('heading boundary: leaves the last fitting heading for the next read', () => {
+	// Heading boundary
+	it('leaves the last fitting heading for the next read', () => {
 		const lines: readonly BrowserLine[] = [
 			{ spans: [{ category: 'text', text: 'Body before' }] },
 			{
@@ -1617,7 +1619,8 @@ describe('line projection and whole windows', () => {
 		expect(next).toContain('page\n2: ## Next section\n3: Section body')
 		expect(next).toMatch(/\[lines 2–3 of 3; 1 above; end of page\]$/)
 	})
-	it('heading boundary: keeps a heading when it is the only row in the window', () => {
+	// Heading boundary
+	it('keeps a heading when it is the only row in the window', () => {
 		const lines: readonly BrowserLine[] = [
 			{
 				spans: [
@@ -1631,7 +1634,8 @@ describe('line projection and whole windows', () => {
 			'page\nThis read shows lines 1–1 of 2; line 2 is not shown yet.\n1: # Only heading\n[lines 1–1 of 2; 1 below; call read with from 2 for more]',
 		)
 	})
-	it('heading boundary: keeps a heading at the end of the page', () => {
+	// Heading boundary
+	it('keeps a heading at the end of the page', () => {
 		const lines: readonly BrowserLine[] = [
 			{ spans: [{ category: 'text', text: 'Body' }] },
 			{
@@ -1645,7 +1649,8 @@ describe('line projection and whole windows', () => {
 			'page\n1: Body\n2: ###### Last heading\n[lines 1–2 of 2; the whole page]',
 		)
 	})
-	it('element best-match: text-only winners keep the plain miss, including ties and reference-shaped text', () => {
+	// Element best-match
+	it('keeps the plain miss for text-only winners, including ties and reference-shaped text', () => {
 		const lines: readonly BrowserLine[] = [
 			{ spans: [{ category: 'text', text: 'Shipping policy [ref=e9]' }] },
 			{
@@ -1679,7 +1684,8 @@ describe('line projection and whole windows', () => {
 			expect(result).not.toMatch(/^[12]: /m)
 		}
 	})
-	it('element best-match: element winners outside the range are quoted with the window unmoved', () => {
+	// Element best-match
+	it('quotes element winners outside the range with the window unmoved', () => {
 		const lines: readonly BrowserLine[] = [
 			{
 				spans: [
@@ -1706,7 +1712,8 @@ describe('line projection and whole windows', () => {
 		)
 		expect(result).toMatch(/\[lines 2–2 of 2; 1 above; end of page\]$/)
 	})
-	it('redesign fix: abbreviates the best-match query before reserving the sentence', () => {
+	// Redesign fix
+	it('abbreviates the best-match query before reserving the sentence', () => {
 		const search = 'Cedar Tea Tray ' + 'zzzz '.repeat(700)
 		const lines: readonly BrowserLine[] = [
 			{
@@ -1726,7 +1733,8 @@ describe('line projection and whole windows', () => {
 		)
 		expect(result.length).toBeLessThanOrEqual(4000)
 	})
-	it('redesign fix: omits a best-match row whole and reserves the miss sentence', () => {
+	// Redesign fix
+	it('omits a best-match row whole and reserves the miss sentence', () => {
 		const lines: readonly BrowserLine[] = [
 			{
 				spans: [
@@ -1756,7 +1764,8 @@ describe('line projection and whole windows', () => {
 		const minimum = renderBrowserPassage({ ...passage, search: '' }, 4000).length
 		expect(() => renderBrowserPassage(passage, minimum)).toThrow('cannot hold')
 	})
-	it('redesign fix: selects the first of tied page-wide best matches', () => {
+	// Redesign fix
+	it('selects the first of tied page-wide best matches', () => {
 		const lines: readonly BrowserLine[] = [
 			{
 				spans: [
@@ -1788,7 +1797,8 @@ describe('line projection and whole windows', () => {
 			),
 		).toContain('the best match is line 1:\n1: Cedar Tea Tray first [ref=e7]\n3: Other products')
 	})
-	it('redesign fix: names an explicit shortened range in both miss sentences only', () => {
+	// Redesign fix
+	it('names an explicit shortened range in both miss sentences only', () => {
 		const lines: readonly BrowserLine[] = ['One', 'Two', 'Cedar'].map((text) => ({
 			spans: [
 				{ category: 'text', text },
@@ -1837,7 +1847,8 @@ describe('line projection and whole windows', () => {
 			).toContain('No line from 2 on matches "One"; the best match is line 1:')
 		}
 	})
-	it('redesign fix: soft wraps keep the reference with the end of its name', () => {
+	// Redesign fix
+	it('keeps the reference with the end of its name across soft wraps', () => {
 		for (const length of [780, 785, 790, 795, 800, 1590]) {
 			const name = 'Cedar Tea Tray '.repeat(120).slice(0, length).trimEnd()
 			const line: BrowserLine = {
@@ -1863,7 +1874,8 @@ describe('line projection and whole windows', () => {
 			).toEqual(['[ref=e7]'])
 		}
 	})
-	it('redesign fix: partial headers use a boolean independent of header and tool text', () => {
+	// Redesign fix
+	it('uses a partial header boolean independent of header and tool text', () => {
 		const lines: readonly BrowserLine[] = ['One', 'Two', 'Three'].map((text) => ({
 			spans: [{ category: 'text', text }],
 		}))
@@ -1878,7 +1890,8 @@ describe('line projection and whole windows', () => {
 			'This read',
 		)
 	})
-	it('line redesign: references follow names in rows and inline spans and never score', () => {
+	// Line redesign
+	it('keeps references with names in rows and inline spans and never scores them', () => {
 		const nodes = createBrowserOutlineNodes([
 			{ role: 'link', name: 'Cedar Tea Tray', reference: 'e7', properties: { url: '/product/p3' } },
 			{ role: 'textbox', name: 'Name', reference: 'e16' },
@@ -1900,7 +1913,8 @@ describe('line projection and whole windows', () => {
 			'Element [ref=e7] is gone because the page changed; call read for fresh refs.',
 		)
 	})
-	it('line redesign: partial headers reserve room, name the actual window, and use singular only for one remaining line', () => {
+	// Line redesign
+	it('reserves room for partial headers, names the actual window, and uses singular only for one remaining line', () => {
 		const lines: readonly BrowserLine[] = Array.from({ length: 12 }, (_, index) => ({
 			spans: [{ category: 'text', text: `Paragraph ${index + 1}` }],
 		}))
@@ -1933,7 +1947,8 @@ describe('line projection and whole windows', () => {
 			expect(result).toContain(`call read with from ${end + 1} for more]`)
 		}
 	})
-	it('line redesign: range misses show the page best match without moving the window and bound long notes', () => {
+	// Line redesign
+	it('shows the page best match on range misses without moving the window and bounds long notes', () => {
 		const lines: readonly BrowserLine[] = [
 			{
 				spans: [
@@ -1979,7 +1994,8 @@ describe('line projection and whole windows', () => {
 		expect(bounded.length).toBeLessThanOrEqual(400)
 		expect(bounded).toContain('\n3: Other products\n[lines 3–3')
 	})
-	it('line redesign: changed projections carry the change note from line one', () => {
+	// Line redesign
+	it('carries the change note from line one on changed projections', () => {
 		const passage: BrowserPassage = {
 			title: 'Shop',
 			url: 'https://shop.test/',
@@ -1993,7 +2009,8 @@ describe('line projection and whole windows', () => {
 			'The page changed',
 		)
 	})
-	it('audit repair 13: extreme passages and receipt windows keep the bound and every addressed row whole', () => {
+	// Audit repair 13
+	it('keeps the bound and every addressed row whole for extreme passages and receipt windows', () => {
 		for (const title of ['Title', '\u0000'.repeat(5000), '𐐷'.repeat(2500)]) {
 			for (const receipt of ['Clicked.', '𐐷'.repeat(5000)]) {
 				const lines: readonly BrowserLine[] = [
@@ -2032,7 +2049,8 @@ describe('line projection and whole windows', () => {
 			}
 		}
 	})
-	it('audit repair 10: copy explains line coordinates and the search opening within the journey bound', () => {
+	// Audit repair 10
+	it('explains line coordinates and the search opening in copy within the journey bound', () => {
 		const definitions = Object.values(BROWSER_TOOL_COPY).map(
 			({ name, description, parameters }) => ({ name, description, parameters }),
 		)
@@ -2057,7 +2075,8 @@ describe('line projection and whole windows', () => {
 				}).length,
 		).toBeLessThanOrEqual(3400)
 	})
-	it('audit repair 1: redacts raw and normalized secrets before a hard wrap can split them', () => {
+	// Audit repair 1
+	it('redacts raw and normalized secrets before a hard wrap can split them', () => {
 		const secret = 'private'.repeat(150)
 		const outline = renderBrowserOutline(
 			'https://example.test/',
@@ -2073,7 +2092,8 @@ describe('line projection and whole windows', () => {
 		])
 		expect(redactBrowserText('Tide 4821', ['  Tide  4821  '])).toBe('[redacted]')
 	})
-	it('audit repair 4: role and state words never score as text', () => {
+	// Audit repair 4
+	it('never scores role and state words as text', () => {
 		const outline = renderBrowserOutline(
 			'https://example.test/',
 			'',

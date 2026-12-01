@@ -149,7 +149,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C3 prefers the earlier registration across child frames', async () => {
+	// C3
+	it('prefers the earlier registration across child frames', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			replyOk(transport, 'WebMCP.enable')
@@ -179,7 +180,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C1 removes subscriptions on absence and rethrows other enable failures', async () => {
+	// C1
+	it('removes subscriptions on absence and rethrows other enable failures', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -222,7 +224,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C2 mirrors tools delivered synchronously with the enable reply', async () => {
+	// C2
+	it('mirrors tools delivered synchronously with the enable reply', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -241,7 +244,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C3 mirrors changes, shadowed tools, invocation events, and child navigation', async () => {
+	// C3
+	it('mirrors changes, shadowed tools, invocation events, and child navigation', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -279,7 +283,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C4 settles matching synchronous responses with every terminal status', async () => {
+	// C4
+	it('settles matching synchronous responses with every terminal status', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -324,7 +329,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C4 rejects detached, navigated, and timed out invocations', async () => {
+	// C4
+	it('rejects detached, navigated, and timed out invocations', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -366,7 +372,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C5 drops foreign responses outside a reply window during a long invocation', async () => {
+	// C5
+	it('drops foreign responses outside a reply window during a long invocation', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -425,7 +432,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C6 aborts before and after the reply while retaining the invocation id', async () => {
+	// C6
+	it('aborts before and after the reply while retaining the invocation id', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -479,7 +487,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C7 adopts annotations and synthetic purpose without forwarding it, and bounds errors', async () => {
+	// C7
+	it('adopts annotations and synthetic purpose without forwarding it, and bounds errors', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -561,7 +570,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('C8 disables every enabled session and rejects in-flight invocations on destroy', async () => {
+	// C8
+	it('disables every enabled session and rejects in-flight invocations on destroy', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -664,7 +674,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('G1 stops the child loop when destroy runs during start', async () => {
+	// G1
+	it('stops the child loop when destroy runs during start', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			for (const method of [
@@ -719,7 +730,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('G3 keeps the registry running when a child enable fails during start', async () => {
+	// G3
+	it('keeps the registry running when a child enable fails during start', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			for (const method of [
@@ -772,7 +784,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('G5 clears held responses when the reply window closes', async () => {
+	// G5
+	it('clears held responses when the reply window closes', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -822,7 +835,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('G10 cancels a timed out invocation whose id is known', async () => {
+	// G10
+	it('cancels a timed out invocation whose id is known', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)
@@ -849,7 +863,8 @@ describe('BrowserRegistry', () => {
 		}
 	})
 
-	it('G10 cancels a timed out invocation after its late reply arrives', async () => {
+	// G10
+	it('cancels a timed out invocation after its late reply arrives', async () => {
 		const { page, client, transport } = await createAttachedPage()
 		try {
 			const registry = requireValue(page.registry)

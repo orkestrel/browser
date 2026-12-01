@@ -7,7 +7,7 @@ import type {
 	BrowserWorkerInterface,
 	CDPClientInterface,
 } from '@src/core'
-import type { FixtureServerInterface } from '../setupServer.js'
+import type { FixtureServerInterface } from '../../setupServer.js'
 import { renderBrowserLine } from '@src/core'
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest'
 import { createServer } from 'node:http'
@@ -41,7 +41,7 @@ import {
 	readServerPort,
 	reservePort,
 	waitForProcessExit,
-} from '../setupServer.js'
+} from '../../setupServer.js'
 import {
 	extractOutlineReferences,
 	handleServiceWorkerFixture,
@@ -51,13 +51,13 @@ import {
 	requireSystemBrowser,
 	SERVICE_BROWSER_ARGS,
 	SERVICE_REGISTRY_ARGS,
-} from '../setupService.js'
+} from '../../setupServices.js'
 import {
 	BrowserFixtureValue,
 	WAIT_DETAILS_HTML,
 	WAIT_EXIT_HTML,
 	WAIT_TEXT_CASES,
-} from '../setup.js'
+} from '../../setup.js'
 
 const REAL_BROWSER_ARGS = [...SERVICE_BROWSER_ARGS]
 
@@ -97,7 +97,8 @@ describe('Browser real launch', () => {
 		await destroyTempDirectories()
 	})
 
-	it('eager U2 refuses an explicit occupied port served by an ephemeral version fixture', async () => {
+	// Eager U2
+	it('refuses an explicit occupied port served by an ephemeral version fixture', async () => {
 		const requests: string[] = []
 		const fixture = createServer((request, response) => {
 			requests.push(request.url ?? '')
@@ -318,7 +319,7 @@ describe('Browser real launch', () => {
 		}
 	})
 
-	it('screenshot returns real PNG bytes from a real browser page', async () => {
+	it('returns real PNG bytes from a real browser page on screenshot', async () => {
 		browser.value = createBrowser({
 			executable: requireSystemBrowser().executable,
 			headless: true,
@@ -376,7 +377,7 @@ describe('Browser real launch', () => {
 		await relaunch.destroy()
 	})
 
-	it('connect() with a profile launches with a persistent user-data dir', async () => {
+	it('launches with a persistent user-data dir on connect with a profile', async () => {
 		const profile = createTempDirectory('orkestrel-browser-profile-').path
 
 		browser.value = createBrowser({
@@ -431,7 +432,7 @@ describe('Browser real launch', () => {
 
 	// === hardening (real Chromium) — proves the audit's confirmed defects are fixed
 
-	it('an oversized evaluate() result rejects with a coded error and the session survives', async () => {
+	it('rejects an oversized evaluate() result with a coded error while the session survives', async () => {
 		browser.value = createBrowser({
 			executable: requireSystemBrowser().executable,
 			headless: true,
@@ -457,7 +458,7 @@ describe('Browser real launch', () => {
 		expect(() => process.kill(livePid, 0)).not.toThrow()
 	})
 
-	it('read() on a huge DOM rejects with a result-limit error and keeps the session alive', async () => {
+	it('rejects a huge DOM on read() with a result-limit error and keeps the session alive', async () => {
 		const httpServer = createServer((req, res) => {
 			res.writeHead(200, { 'content-type': 'text/html' })
 			if (req.url === '/small') {
@@ -498,7 +499,7 @@ describe('Browser real launch', () => {
 		}
 	})
 
-	it('reattaching over CDP reports the correct page url immediately, before navigate() or read()', async () => {
+	it('reports the correct page url immediately on CDP reattachment, before navigate() or read()', async () => {
 		const httpServer = createServer((_req, res) => {
 			res.writeHead(200, { 'content-type': 'text/html' })
 			res.end('<html><head><title>Reattach Fidelity</title></head><body>Hi</body></html>')
@@ -533,9 +534,7 @@ describe('Browser real launch', () => {
 			const target = pages.find((page) => page.url === url)
 			expect(target).toBeDefined()
 		} finally {
-			if (reattached.value !== undefined) {
-				await reattached.required.destroy()
-			}
+			await reattached.value?.destroy()
 			// The launching instance retains process ownership across its
 			// persistent disconnect, so it also owns orderly termination and
 			// waits until Chromium has released the profile directory.
@@ -635,7 +634,7 @@ describe('Browser real launch', () => {
 		}
 	})
 
-	it('close() gracefully shuts down an owned real browser process', async () => {
+	it('shuts down an owned real browser process gracefully on close', async () => {
 		browser.value = createBrowser({
 			executable: requireSystemBrowser().executable,
 			headless: true,
@@ -656,7 +655,7 @@ describe('Browser real launch', () => {
 		expect(() => process.kill(livePid, 0)).toThrow('ESRCH')
 	})
 
-	it('close() on a cdp-attached instance shuts down the shared real browser and the owner observes disconnect', async () => {
+	it('shuts down the shared real browser on close of a cdp-attached instance and notifies the owner', async () => {
 		const port = await reservePort()
 		const owner = new BrowserFixtureValue<BrowserInterface | undefined>(undefined)
 		const second = new BrowserFixtureValue<BrowserInterface | undefined>(undefined)
@@ -701,7 +700,7 @@ describe('Browser real launch', () => {
 		}
 	})
 
-	it('navigate() with a per-call timeout rejects well under the client default and the session survives', async () => {
+	it('rejects on navigate with a per-call timeout well under the client default and keeps the session alive', async () => {
 		const httpServer = createServer((req) => {
 			// Never respond — simulates a hanging endpoint.
 			void req
@@ -1071,10 +1070,12 @@ describe('Browser proofs against the fixture pages', () => {
 		expect(distilled.total).toBeLessThan(whole.total)
 
 		const slices: BrowserReadResult[] = []
-		while (slices.length < 100) {
+		while (
+			slices.length < 100 &&
+			(slices.at(-1)?.offset ?? 0) + (slices.at(-1)?.text.length ?? 0) < distilled.total
+		) {
 			const previous = slices.at(-1)
 			const offset = previous === undefined ? 0 : previous.offset + previous.text.length
-			if (offset >= distilled.total) break
 			slices.push(reading.text({ distill: true, offset, limit: 500 }))
 		}
 		expect(slices.length).toBeGreaterThan(1)
@@ -1128,23 +1129,21 @@ describe('Browser proofs against the fixture pages', () => {
 		expect(performance.now() - started).toBeGreaterThanOrEqual(1_000 - 2)
 	})
 
-	for (const scenario of WAIT_TEXT_CASES) {
-		it(`reads ${scenario.name} in an absent text wait`, async () => {
-			const page = await browser.required.create({ url: fixtures.required.url('/late') })
-			opened.push(page)
-			await page.evaluate(`document.body.innerHTML = ${JSON.stringify(scenario.html)}`)
-			await page.wait('')
-			const waiting = page.wait('Wait subject', {
-				absent: true,
-				timeout: scenario.absent ? 0 : 100,
-			})
-			const result = await waiting.catch((error: unknown) =>
-				isBrowserError(error) ? error.code : error,
-			)
-			expect(result).toBe(scenario.absent ? undefined : 'TIMEOUT')
+	it.each(WAIT_TEXT_CASES)('reads $name in an absent text wait', async (scenario) => {
+		const page = await browser.required.create({ url: fixtures.required.url('/late') })
+		opened.push(page)
+		await page.evaluate(`document.body.innerHTML = ${JSON.stringify(scenario.html)}`)
+		await page.wait('')
+		const waiting = page.wait('Wait subject', {
+			absent: true,
+			timeout: scenario.absent ? 0 : 100,
 		})
-	}
-	it('opening details makes an absent text wait time out', async () => {
+		const result = await waiting.catch((error: unknown) =>
+			isBrowserError(error) ? error.code : error,
+		)
+		expect(result).toBe(scenario.absent ? undefined : 'TIMEOUT')
+	})
+	it('times out an absent text wait when details open', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/late') })
 		opened.push(page)
 		await page.evaluate(`document.body.innerHTML = ${JSON.stringify(WAIT_DETAILS_HTML)}`)
@@ -1153,7 +1152,7 @@ describe('Browser proofs against the fixture pages', () => {
 			code: 'TIMEOUT',
 		})
 	})
-	it('closing a page rejects a pending text wait well before its deadline', async () => {
+	it('rejects a pending text wait well before its deadline on page close', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/late') })
 		opened.push(page)
 		await page.wait('Order')
@@ -1172,7 +1171,7 @@ describe('Browser proofs against the fixture pages', () => {
 		expect(isBrowserError(refusal) && refusal.code).not.toBe('TIMEOUT')
 		expect(performance.now() - start).toBeLessThan(1_000)
 	})
-	it('navigation settles a pending absent element wait', async () => {
+	it('settles a pending absent element wait on navigation', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/late') })
 		opened.push(page)
 		await page.evaluate("document.body.innerHTML = '<p id=subject>Wait subject</p>'")
@@ -1187,7 +1186,7 @@ describe('Browser proofs against the fixture pages', () => {
 		await page.navigate(fixtures.required.url('/form'))
 		await expect(waiting).resolves.toEqual([])
 	})
-	it('navigation settles a pending absent text wait', async () => {
+	it('settles a pending absent text wait on navigation', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/late') })
 		opened.push(page)
 		await page.evaluate("document.body.innerHTML = '<p>Wait subject</p>'")
@@ -1249,7 +1248,7 @@ describe('Browser proofs against the fixture pages', () => {
 		await page.wait('Saved', { absent: false })
 	})
 
-	it('navigate clears references: a stale element refuses GONE naming read, and the next outline numbers past the previous maximum (control: the reference acts before the navigation)', async () => {
+	it('clears references on navigate, refuses a stale element GONE naming read, and numbers the next outline past the previous maximum (control: the reference acts before the navigation)', async () => {
 		const page = await browser.required.create({ url: fixtures.required.url('/form') })
 		opened.push(page)
 		const previous = extractOutlineReferences(

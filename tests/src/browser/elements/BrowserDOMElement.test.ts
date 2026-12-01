@@ -27,7 +27,7 @@ import {
 } from '../../../setupBrowser.js'
 
 describe('BrowserDOMElement', () => {
-	it('redesign fix: known refusal subjects retain their role name and reference', async () => {
+	it('retains role name and reference on known refusal subjects', async () => {
 		const probe = await loadProbeDocument(
 			'<input aria-label="Name" readonly><button disabled>Save</button>',
 		)

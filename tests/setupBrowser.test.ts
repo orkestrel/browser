@@ -6,11 +6,15 @@ import { createRecorder, requireValue, waitForEvent } from '@orkestrel/test'
 import { createTool, createToolManager } from '@orkestrel/tool'
 import { installModelContext } from './setup.js'
 import {
+	adoptModelContext,
+	CollectedReference,
 	createProbeBridge,
 	createProbeDocument,
 	createProbeElements,
+	evaluateProbeDocument,
 	findProbeElement,
 	loadProbeDocument,
+	loadProbeFrame,
 	PROBE_PAGE,
 	readBrowserFixtureBase,
 	readNativeValue,
@@ -441,5 +445,18 @@ describe('installModelContext', () => {
 		await expect(fixture.registry.executeTool({ ...nothing, origin: 'not a url' })).rejects.toThrow(
 			'not a tuple origin',
 		)
+	})
+})
+
+describe('setupBrowser probe helpers', () => {
+	it('adopts a model context, evaluates probe expressions, loads child frames, and models collected references', async () => {
+		const probe = await loadProbeDocument('<p>host</p>')
+		const { bridge } = createProbeBridge(probe)
+		expect(adoptModelContext(bridge)).toBe(bridge)
+		bridge.destroy()
+		expect(evaluateProbeDocument(probe, '1 + 2')).toBe(3)
+		const child = await loadProbeFrame(probe, probe.body, '<p>child</p>')
+		expect(child.body.textContent).toBe('child')
+		expect(new CollectedReference(probe.body).deref()).toBeUndefined()
 	})
 })

@@ -64,8 +64,8 @@ import {
 	callContextTool,
 	downloadContextFile,
 	readContextFolders,
-} from '../setupService.js'
-import { BrowserFixtureValue, createBrowserJourneyFixture } from '../setup.js'
+} from '../../setupServices.js'
+import { BrowserFixtureValue, createBrowserJourneyFixture } from '../../setup.js'
 import {
 	BrowseLog,
 	MCPStdioPair,
@@ -78,7 +78,7 @@ import {
 	BROWSE_ENDINGS,
 	COOPERATIVE_SIGTERM,
 	endBrowseChild,
-} from '../setupServer.js'
+} from '../../setupServer.js'
 
 describe('contexts C2 built browse on one browser', () => {
 	const scratch = new BrowserFixtureValue<ReturnType<typeof createScratch> | undefined>(undefined)
@@ -100,7 +100,8 @@ describe('contexts C2 built browse on one browser', () => {
 		scratch.value?.destroy()
 	})
 
-	it('audit repair 9: an adopted page tool may take the removed look name', async () => {
+	// Audit repair 9
+	it('allows an adopted page tool to take the removed look name', async () => {
 		const launcher = new BrowseLauncher()
 		const fixture = createBrowseFixture({
 			browser: { executable: requireSystemBrowser().executable },
@@ -146,7 +147,8 @@ describe('contexts C2 built browse on one browser', () => {
 			await fixture.teardown.destroy()
 		}
 	})
-	it('audit repair 5: a crash notice redacts the departed address with the lost toolset secrets', async () => {
+	// Audit repair 5
+	it('redacts the departed address in a crash notice with the lost toolset secrets', async () => {
 		const secret = 'departure-private-4821'
 		const source = await pages.required.read(
 			server.required.client,
@@ -553,7 +555,7 @@ describe('holders H3 built browse', () => {
 					response.end('Owned holder download')
 				} else {
 					response.setHeader('Content-Type', 'text/html')
-					response.end(readFileSync(new URL('../fixtures/holders.html', import.meta.url)))
+					response.end(readFileSync(new URL('../../fixtures/holders.html', import.meta.url)))
 				}
 			}),
 		)
@@ -844,11 +846,11 @@ describe('holders H3 built cleanup refusal', () => {
 		const lock = scratch.ensure('lock')
 		const locker = spawn(
 			process.execPath,
-			[fileURLToPath(new URL('../fixtures/holder-lock.ts', import.meta.url))],
+			[fileURLToPath(new URL('../../fixtures/holder-lock.ts', import.meta.url))],
 			{ cwd: lock, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
 		)
 		const child = new BrowseChild(
-			fileURLToPath(new URL('../../dist/bin/main.js', import.meta.url)),
+			fileURLToPath(new URL('../../../dist/bin/main.js', import.meta.url)),
 			scratch.path,
 			{
 				BROWSE_ROOT: scratch.ensure('server'),
@@ -908,8 +910,7 @@ describe('holders H3 built cleanup refusal', () => {
 			locker.stdin?.end()
 			await exited
 			await child.destroy()
-			for (const pid of pids) {
-				if (inspectProcess(pid) === false) continue
+			for (const pid of pids.filter((id) => inspectProcess(id) !== false)) {
 				process.kill(pid, 'SIGKILL')
 				await waitForProcessExit(pid)
 			}
@@ -930,7 +931,7 @@ describe('eager U8 built browse', () => {
 			}),
 		)
 		const child = new BrowseChild(
-			fileURLToPath(new URL('../../dist/bin/main.js', import.meta.url)),
+			fileURLToPath(new URL('../../../dist/bin/main.js', import.meta.url)),
 			scratch.path,
 			{ BROWSE_EXECUTABLE: requireSystemBrowser().executable, BROWSE_VIEWPORT: '390x844' },
 		)
@@ -975,7 +976,7 @@ describe('eager U8 built browse', () => {
 	it('refuses malformed BROWSE_VIEWPORT with SERVER_ENVIRONMENT', async () => {
 		const scratch = createScratch()
 		const child = new BrowseChild(
-			fileURLToPath(new URL('../../dist/bin/main.js', import.meta.url)),
+			fileURLToPath(new URL('../../../dist/bin/main.js', import.meta.url)),
 			scratch.path,
 			{ BROWSE_VIEWPORT: 'widexhigh', BROWSE_EXECUTABLE: join(scratch.path, 'missing/chrome') },
 		)
@@ -991,106 +992,108 @@ describe('eager U8 built browse', () => {
 		}
 	})
 
-	for (const pool of [undefined, '', '1', '2', '3']) {
-		for (const ending of BROWSE_ENDINGS) {
-			it(`answers initialize, tools/list, and navigate with BROWSE_POOL=${JSON.stringify(pool)} and cleans profiles on ${ending}`, async (context) => {
-				const cooperative = ending === 'EOF' || COOPERATIVE_SIGTERM
-				context.skip(!cooperative, BROWSE_SIGTERM_REASON)
-				const scratch = createScratch()
-				const pages = await createFixtureServer()
-				const child = new BrowseChild(
-					fileURLToPath(new URL('../../dist/bin/main.js', import.meta.url)),
-					scratch.path,
-					{
-						BROWSE_EXECUTABLE: requireSystemBrowser().executable,
-						...(pool === undefined ? {} : { BROWSE_POOL: pool }),
+	it.for(
+		[undefined, '', '1', '2', '3'].flatMap((pool) =>
+			BROWSE_ENDINGS.map((ending) => ({ pool, ending, label: JSON.stringify(pool) })),
+		),
+	)(
+		'answers initialize, tools/list, and navigate with BROWSE_POOL=$label and cleans profiles on $ending',
+		async ({ pool, ending }, context) => {
+			const cooperative = ending === 'EOF' || COOPERATIVE_SIGTERM
+			context.skip(!cooperative, BROWSE_SIGTERM_REASON)
+			const scratch = createScratch()
+			const pages = await createFixtureServer()
+			const child = new BrowseChild(
+				fileURLToPath(new URL('../../../dist/bin/main.js', import.meta.url)),
+				scratch.path,
+				{
+					BROWSE_EXECUTABLE: requireSystemBrowser().executable,
+					...(pool === undefined ? {} : { BROWSE_POOL: pool }),
+				},
+			)
+			const pids: number[] = []
+			try {
+				child.send({
+					jsonrpc: '2.0',
+					id: 1,
+					method: 'initialize',
+					params: {
+						protocolVersion: '2025-06-18',
+						capabilities: {},
+						clientInfo: { name: 'browse-bin-test', version: '1.0.0' },
 					},
-				)
-				const pids: number[] = []
-				try {
-					child.send({
-						jsonrpc: '2.0',
-						id: 1,
-						method: 'initialize',
-						params: {
-							protocolVersion: '2025-06-18',
-							capabilities: {},
-							clientInfo: { name: 'browse-bin-test', version: '1.0.0' },
-						},
-					})
-					await waitForCondition('built initialize', () => child.lines.length === 1, {
-						budget: 15000,
-					})
-					expect(JSON.parse(child.lines[0] ?? '')).toMatchObject({
-						id: 1,
-						result: { serverInfo: { name: 'browse' } },
-					})
-					child.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
-					await waitForCondition('built vocabulary', () => child.lines.length === 2)
-					const answer: unknown = JSON.parse(child.lines[1] ?? '')
-					const result = isRecord(answer) ? answer['result'] : undefined
-					const tools = isRecord(result) ? result['tools'] : undefined
-					expect(
-						Array.isArray(tools)
-							? tools.map((tool: unknown) => (isRecord(tool) ? tool['name'] : undefined))
-							: undefined,
-					).toEqual(BROWSE_VOCABULARY)
-					const url = pages.url('/form')
-					child.send({
-						jsonrpc: '2.0',
-						id: 3,
-						method: 'tools/call',
-						params: { name: 'navigate', arguments: { url } },
-					})
-					await waitForCondition('built navigate', () => child.lines.length === 3, {
-						budget: 15000,
-					})
-					expect(JSON.parse(child.lines[2] ?? '')).toMatchObject({
-						id: 3,
-						result: { content: [{ type: 'text', text: expect.stringContaining(url) }] },
-					})
-					expect(JSON.parse(child.lines[2] ?? '')).not.toHaveProperty('result.isError', true)
-					const profiles = join(scratch.path, 'tmp/browsers/.profiles')
-					const size = pool === undefined || pool === '' ? 1 : Number(pool)
-					await waitForCondition(
-						'built warm floor records',
-						() => {
-							const names = readdirSync(profiles)
-							return (
-								names.length === size &&
-								names.every((name) => existsSync(join(profiles, name, 'browse.json')))
-							)
-						},
-						{ budget: 15000 },
-					)
-					for (const name of readdirSync(profiles)) {
-						expect(name.startsWith(`${child.pid}-`)).toBe(true)
-						const record = requireValue(
-							parseBrowserProfileRecord(readFileSync(join(profiles, name, 'browse.json'), 'utf8')),
-							'built browser record',
+				})
+				await waitForCondition('built initialize', () => child.lines.length === 1, {
+					budget: 15000,
+				})
+				expect(JSON.parse(child.lines[0] ?? '')).toMatchObject({
+					id: 1,
+					result: { serverInfo: { name: 'browse' } },
+				})
+				child.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
+				await waitForCondition('built vocabulary', () => child.lines.length === 2)
+				const answer: unknown = JSON.parse(child.lines[1] ?? '')
+				const result = isRecord(answer) ? answer['result'] : undefined
+				const tools = isRecord(result) ? result['tools'] : undefined
+				expect(
+					Array.isArray(tools)
+						? tools.map((tool: unknown) => (isRecord(tool) ? tool['name'] : undefined))
+						: undefined,
+				).toEqual(BROWSE_VOCABULARY)
+				const url = pages.url('/form')
+				child.send({
+					jsonrpc: '2.0',
+					id: 3,
+					method: 'tools/call',
+					params: { name: 'navigate', arguments: { url } },
+				})
+				await waitForCondition('built navigate', () => child.lines.length === 3, {
+					budget: 15000,
+				})
+				expect(JSON.parse(child.lines[2] ?? '')).toMatchObject({
+					id: 3,
+					result: { content: [{ type: 'text', text: expect.stringContaining(url) }] },
+				})
+				expect(JSON.parse(child.lines[2] ?? '')).not.toHaveProperty('result.isError', true)
+				const profiles = join(scratch.path, 'tmp/browsers/.profiles')
+				const size = pool === undefined || pool === '' ? 1 : Number(pool)
+				await waitForCondition(
+					'built warm floor records',
+					() => {
+						const names = readdirSync(profiles)
+						return (
+							names.length === size &&
+							names.every((name) => existsSync(join(profiles, name, 'browse.json')))
 						)
-						pids.push(record.pid)
-						expect(inspectProcess(record.pid) !== false).toBe(true)
-					}
-					endBrowseChild(child, ending)
-					expect(await child.ending).toEqual({ code: 0, signal: null })
-					expect(child.stderr).toBe('')
-					expect(child.lines).toHaveLength(3)
-					expect(readdirSync(profiles)).toEqual([])
-					for (const pid of pids) expect(inspectProcess(pid) !== false).toBe(false)
-				} finally {
-					await child.destroy()
-					for (const pid of pids) {
-						if (inspectProcess(pid) === false) continue
-						process.kill(pid, 'SIGKILL')
-						await waitForProcessExit(pid)
-					}
-					await pages.destroy()
-					scratch.destroy()
+					},
+					{ budget: 15000 },
+				)
+				for (const name of readdirSync(profiles)) {
+					expect(name.startsWith(`${child.pid}-`)).toBe(true)
+					const record = requireValue(
+						parseBrowserProfileRecord(readFileSync(join(profiles, name, 'browse.json'), 'utf8')),
+						'built browser record',
+					)
+					pids.push(record.pid)
+					expect(inspectProcess(record.pid) !== false).toBe(true)
 				}
-			})
-		}
-	}
+				endBrowseChild(child, ending)
+				expect(await child.ending).toEqual({ code: 0, signal: null })
+				expect(child.stderr).toBe('')
+				expect(child.lines).toHaveLength(3)
+				expect(readdirSync(profiles)).toEqual([])
+				for (const pid of pids) expect(inspectProcess(pid) !== false).toBe(false)
+			} finally {
+				await child.destroy()
+				for (const pid of pids.filter((id) => inspectProcess(id) !== false)) {
+					process.kill(pid, 'SIGKILL')
+					await waitForProcessExit(pid)
+				}
+				await pages.destroy()
+				scratch.destroy()
+			}
+		},
+	)
 })
 
 describe('eager U7 real browse', () => {
@@ -1134,8 +1137,9 @@ describe('eager U7 real browse', () => {
 				})
 				const [opened] = await popup
 				expect(await opened.evaluate('[innerWidth, innerHeight]')).toEqual([390, 844])
-				if (index === 1) {
-					const pid = requireValue(launcher.browsers[0]?.pid, 'lease pid')
+				for (const pid of index === 1
+					? [requireValue(launcher.browsers[0]?.pid, 'lease pid')]
+					: []) {
 					process.kill(pid, 'SIGKILL')
 					await waitForProcessExit(pid)
 				}
@@ -1148,8 +1152,9 @@ describe('eager U7 real browse', () => {
 		}
 	})
 
-	for (const size of [1, 2]) {
-		it(`replaces a killed lease at size ${size} and refuses a stale reference`, async () => {
+	it.each([1, 2])(
+		'replaces a killed lease at size %i and refuses a stale reference',
+		async (size) => {
 			const launcher = new BrowseLauncher()
 			const fixture = createBrowseFixture({
 				browser: { executable: requireSystemBrowser().executable },
@@ -1195,8 +1200,8 @@ describe('eager U7 real browse', () => {
 				await fixture.teardown.destroy()
 				await pages.destroy()
 			}
-		})
-	}
+		},
+	)
 
 	it('keeps the lease when a spare is killed and launches one replacement', async () => {
 		const launcher = new BrowseLauncher()
@@ -1375,7 +1380,7 @@ describe('eager U7 real browse', () => {
 			expect(fixture.log.lines.some((line) => line.includes('SERVER_UNAVAILABLE:'))).toBe(false)
 		} finally {
 			await fixture.teardown.destroy()
-			if (existsSync(link)) unlinkSync(link)
+			for (const stale of existsSync(link) ? [link] : []) unlinkSync(stale)
 			scratch.destroy()
 		}
 	})
@@ -1429,7 +1434,7 @@ describe('eager U7 real browse', () => {
 									...options,
 									executable: process.execPath,
 									args: [
-										fileURLToPath(new URL('../fixtures/hung/main.ts', import.meta.url)),
+										fileURLToPath(new URL('../../fixtures/hung/main.ts', import.meta.url)),
 										transcript,
 									],
 									timeout,
@@ -1509,23 +1514,26 @@ describe('eager U6 real browse', () => {
 			child.kill('SIGKILL')
 			await child.ending
 			// spawnBrowserProcess (src/server/helpers.ts:431) detaches only off Windows.
-			if (process.platform === 'win32') await waitForProcessExit(record.pid)
+			await (process.platform === 'win32' ? waitForProcessExit(record.pid) : Promise.resolve())
 			expect(
 				inspectProcess(record.pid) !== false,
 				`browser ${record.pid} after killing server ${child.pid}; executable ${executable}`,
 			).toBe(process.platform !== 'win32')
 			await server.start()
 			await waitForProcessExit(record.pid)
-			if (process.platform === 'win32')
-				await waitForCondition('start removed the dead record folder', () => !existsSync(profile))
+			await (process.platform === 'win32'
+				? waitForCondition('start removed the dead record folder', () => !existsSync(profile))
+				: Promise.resolve())
 			await server.destroy()
 			expect(existsSync(profile)).toBe(false)
 		} finally {
 			await server.destroy()
 			await child.destroy()
-			if (orphan.value !== undefined && inspectProcess(orphan.required) !== false) {
-				process.kill(orphan.required, 'SIGKILL')
-				await waitForProcessExit(orphan.required)
+			for (const pid of orphan.value !== undefined && inspectProcess(orphan.required) !== false
+				? [orphan.required]
+				: []) {
+				process.kill(pid, 'SIGKILL')
+				await waitForProcessExit(pid)
 			}
 			scratch.destroy()
 		}

@@ -1,7 +1,7 @@
 import type { BrowserInterface } from '@src/server'
 import type { BrowserPageInterface, BrowserToolsetInterface } from '@src/core'
-import type { FixtureServerInterface } from '../setupServer.js'
-import { BrowserFixtureValue, extractBrowserPage } from '../setup.js'
+import type { FixtureServerInterface } from '../../setupServer.js'
+import { BrowserFixtureValue, extractBrowserPage } from '../../setup.js'
 import { scanBrowserLines } from '@src/core'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { renderBrowserLine } from '@src/core'
@@ -18,7 +18,7 @@ import {
 	createTempDirectory,
 	requireDocumentBundle,
 	reservePort,
-} from '../setupServer.js'
+} from '../../setupServer.js'
 import {
 	collectOutlinePairs,
 	collectOutlineEntries,
@@ -31,7 +31,7 @@ import {
 	SERVICE_DOCUMENT_READ,
 	SERVICE_EDITABLE_HTML,
 	SERVICE_TOGGLE_HTML,
-} from '../setupService.js'
+} from '../../setupServices.js'
 import {
 	BROWSER_JOURNEY_FRAME_HTML,
 	BROWSER_JOURNEY_FRAME_JOURNEY,
@@ -39,7 +39,7 @@ import {
 	RENDERED_PAGE,
 	RENDERED_SHADOW_EXPRESSION,
 	WAIT_EXIT_HTML,
-} from '../setup.js'
+} from '../../setup.js'
 
 describe('createBrowserToolset composed with a DOM view from dist against CDP on the same page', () => {
 	const teardown = createTeardown()
@@ -87,7 +87,8 @@ describe('createBrowserToolset composed with a DOM view from dist against CDP on
 			await page.required.close().catch(() => undefined)
 		})
 
-		it('audit repair 7: both placements join inline text without crossing blocks or losing labels', async () => {
+		// Audit repair 7
+		it('joins inline text across both placements without crossing blocks or losing labels', async () => {
 			await page.required.evaluate(
 				`document.body.innerHTML = '<h2>A heading</h2><a href="/p3"><span>Cedar</span> Tea Tray</a><ul><li><b>Free</b> shipping</li></ul><p>First <b>ordinary</b> block</p><p>Second block</p><table><tr><td>Tea</td><td>41</td></tr></table><img alt="Tea tin"><label>Buyer<input value="Ada"></label><button>Save</button>'`,
 			)
@@ -116,7 +117,8 @@ describe('createBrowserToolset composed with a DOM view from dist against CDP on
 			])
 			expect(dom).toEqual(cdp)
 		})
-		it('audit repair 13: DOM continuation reconstructs every projected line', async () => {
+		// Audit repair 13
+		it('reconstructs every projected line through DOM continuation', async () => {
 			await page.required.evaluate(
 				`document.body.innerHTML = '<p>Ordinary paragraph with enough material to fill several windows.</p>'.repeat(250)`,
 			)
@@ -139,8 +141,9 @@ describe('createBrowserToolset composed with a DOM view from dist against CDP on
 			expect(result).toMatchObject({ equal: true, count: 250, windows: expect.any(Number) })
 		})
 
-		for (const placement of ['CDP', 'DOM']) {
-			it(`records the hidden-tab transition limit and settles a removal in the ${placement} placement`, async () => {
+		it.each(['CDP', 'DOM'])(
+			'records the hidden-tab transition limit and settles a removal in the %s placement',
+			async (placement) => {
 				const view = page.required
 				await view.evaluate(`document.body.innerHTML = ${JSON.stringify(WAIT_EXIT_HTML)}`)
 				await view.evaluate(`import('/dist/src/browser/index.js').then(({createBrowserDOMView}) => {
@@ -230,8 +233,8 @@ describe('createBrowserToolset composed with a DOM view from dist against CDP on
 					await view.evaluate('hiddenView.destroy()')
 					await front.close()
 				}
-			})
-		}
+			},
+		)
 		it.each(CAPTURE_CASES)(
 			'captures $name through public CDP and DOM reads',
 			async ({ html, edit, text }) => {

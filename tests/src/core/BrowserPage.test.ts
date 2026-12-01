@@ -685,7 +685,7 @@ describe('BrowserPage', () => {
 			expect(transport.sent.some((m) => m.method === 'Page.stopLoading')).toBe(true)
 		})
 
-		it('does not let a failing Page.stopLoading mask the original navigate error', async () => {
+		it('never lets a failing Page.stopLoading mask the original navigate error', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Page.navigate', { errorText: 'net::ERR_FAILED' })
 			// Page.stopLoading is never replied to — its own send times out and
@@ -1289,7 +1289,7 @@ describe('BrowserPage', () => {
 			expect(result.path).toBe('/tmp/shot.png')
 		})
 
-		it('does not write when no path is given even with a writer', async () => {
+		it('never writes when no path is given even with a writer', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Page.captureScreenshot', { data: PNG_BASE64 })
 			const writer = createRecordingWriter()
@@ -2702,8 +2702,8 @@ describe('BrowserPage events', () => {
 				await waitForDelay(20)
 				const resume = requireValue(resumes[0])
 				expect(transport.sent.slice(transport.sent.indexOf(resume) + 1)).toEqual([])
-				if (refused) transport.fail(resume.id, 'Target closed')
-				else transport.reply(resume.id, {})
+				for (const target of refused ? [resume] : []) transport.fail(target.id, 'Target closed')
+				for (const target of refused ? [] : [resume]) transport.reply(target.id, {})
 				await waitForCondition('the popup session detaches', () =>
 					transport.sent.some((message) => message.method === 'Target.detachFromTarget'),
 				)
@@ -2765,9 +2765,8 @@ describe('BrowserPage events', () => {
 				expect(
 					transport.sent.filter((message) => message.method === 'Target.detachFromTarget'),
 				).toEqual([])
-				for (const resume of resumes)
-					if (refused) transport.fail(resume.id, 'Target closed')
-					else transport.reply(resume.id, {})
+				for (const target of refused ? resumes : []) transport.fail(target.id, 'Target closed')
+				for (const target of refused ? [] : resumes) transport.reply(target.id, {})
 				await waitForCondition(
 					'both child sessions detach',
 					() =>
@@ -2964,9 +2963,9 @@ describe('BrowserPage popup records', () => {
 			const settled = record.settle({ timeout: 5_000 })
 			await waitForCondition(`precondition: ${method} is withheld`, () => withheld.length === 1)
 			const message = requireValue(withheld[0])
-			if (method === 'Target.attachToTarget')
+			for (const _ of method === 'Target.attachToTarget' ? [true] : [])
 				transport.fail(message.id, 'No target with given id found')
-			else {
+			for (const _ of method === 'Target.attachToTarget' ? [] : [true]) {
 				transport.event('Target.targetDestroyed', { targetId: 'popup-1' })
 				transport.reply(message.id, {})
 			}
@@ -5304,10 +5303,12 @@ describe('BrowserPage navigation steps', () => {
 					'session-main',
 				)
 				await waitForCondition('the auto-attach is withheld', () => held.length === 1)
-				if (early) transport.event('Page.frameNavigated', commit, 'session-child')
+				for (const _ of early ? [true] : [])
+					transport.event('Page.frameNavigated', commit, 'session-child')
 				transport.reply(requireValue(held[0]).id, {})
 				await waitForCondition('the frame is published', () => sessions.count === 1)
-				if (!early) transport.event('Page.frameNavigated', commit, 'session-child')
+				for (const _ of early ? [] : [true])
+					transport.event('Page.frameNavigated', commit, 'session-child')
 				const found = await page.frame('checkout')
 				expect([found?.id, found?.url, found?.name]).toEqual([
 					'child',

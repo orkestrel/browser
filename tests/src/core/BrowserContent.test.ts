@@ -83,12 +83,10 @@ describe('BrowserReading', () => {
 		})
 		const whole = reading.markdown().text
 		const slices: BrowserReadResult[] = []
-		while (true) {
+		while ((slices.at(-1)?.offset ?? 0) + (slices.at(-1)?.text.length ?? 0) < whole.length) {
 			const previous = slices.at(-1)
 			const offset = previous === undefined ? 0 : previous.offset + previous.text.length
-			if (offset >= whole.length) break
-			const slice = reading.markdown({ offset, limit: 4_000 })
-			slices.push(slice)
+			slices.push(reading.markdown({ offset, limit: 4_000 }))
 		}
 
 		expect(whole.length).toBeGreaterThanOrEqual(10_000)

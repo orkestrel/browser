@@ -30,7 +30,7 @@ import {
 
 describe('element manager', () => {
 	it.each(['name', 'href', 'role', 'missing href'])(
-		'stable links: allocates a fresh reference for a changed %s',
+		'allocates a fresh reference for a changed %s',
 		async (changed) => {
 			const navigated = new BrowserFixtureValue(false)
 			const fixture = await createBrowserElementFixture({
@@ -69,7 +69,7 @@ describe('element manager', () => {
 		},
 	)
 
-	it('stable links: carries only from the immediately preceding document', async () => {
+	it('carries stable links only from the immediately preceding document', async () => {
 		const fixture = await createBrowserElementFixture({
 			local: true,
 			accessibility: (message) =>
@@ -101,7 +101,7 @@ describe('element manager', () => {
 			await fixture.client.close()
 		}
 	})
-	it('stable links: carries a unique destination across documents and clicks its replacement', async () => {
+	it('carries a unique destination across documents and clicks its replacement', async () => {
 		const fixture = await createBrowserElementFixture({
 			local: true,
 			accessibility: (message) =>
@@ -137,7 +137,7 @@ describe('element manager', () => {
 	})
 
 	it.each(['previous', 'current'])(
-		'stable links: refuses duplicate identities in the %s document',
+		'refuses duplicate link identities in the %s document',
 		async (duplicate) => {
 			const navigated = new BrowserFixtureValue(false)
 			const fixture = await createBrowserElementFixture({
@@ -322,7 +322,7 @@ describe('element manager', () => {
 		}
 	})
 
-	it.each(BROWSER_ELEMENT_NAME_CASES)('$title', async ({ query, expected }) => {
+	it.each(BROWSER_ELEMENT_NAME_CASES)('matches $title', async ({ query, expected }) => {
 		const fixture = await createBrowserElementFixture({
 			accessibility: (message) =>
 				fixture.transport.reply(message.id, BROWSER_ELEMENT_NAME_AX_FIXTURE),

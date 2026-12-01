@@ -6,7 +6,8 @@ import { requireValue, waitForCondition } from '@orkestrel/test'
 import { createCDPTestServer } from '../../setupServer.js'
 
 describe('WebMCP over WebSocket', () => {
-	it('C9 settles execute from a response and event sent in one socket write, after the registry emits respond', async () => {
+	// C9
+	it('settles execute from a response and event sent in one socket write, after the registry emits respond', async () => {
 		const server = await createCDPTestServer()
 		server.advertise([{ name: 'search', description: 'Search', frameId: 'main' }], {
 			status: 'Completed',

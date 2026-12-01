@@ -11,14 +11,14 @@ import type {
 	BrowserJourneyConnectionInterface,
 	BrowserJourneyStageInterface,
 	FixtureServerInterface,
-} from '../setupServer.js'
+} from '../../setupServer.js'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
 	BROWSER_LEGACY_JOURNEY_JSON,
 	BrowserFixtureValue,
 	createBrowserConcurrentJourneyStore,
-} from '../setup.js'
+} from '../../setup.js'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { isRecord, isString } from '@orkestrel/contract'
 import { Emitter } from '@orkestrel/emitter'
@@ -47,7 +47,7 @@ import {
 	createTempDirectory,
 	requireDocumentBundle,
 	reservePort,
-} from '../setupServer.js'
+} from '../../setupServer.js'
 import {
 	maskBrowserReferences,
 	requireDocumentToolset,
@@ -55,7 +55,7 @@ import {
 	requireSystemBrowser,
 	requireToolText,
 	SERVICE_BROWSER_ARGS,
-} from '../setupService.js'
+} from '../../setupServices.js'
 import {
 	BrowserJourneyTransportRecorder,
 	BROWSER_JOURNEY_ABORT_JOURNEY,
@@ -84,7 +84,7 @@ import {
 	openBrowserJourneyPage,
 	readBrowserJourneyOutcome,
 	requireBrowserJourneyElement,
-} from '../setup.js'
+} from '../../setup.js'
 
 describe('journey semantic replay', () => {
 	const cleanup = createTeardown()
@@ -136,7 +136,8 @@ describe('journey semantic replay', () => {
 		await cleanup.destroy()
 	})
 
-	it('audit repair 13: loads and replays a file written by the published 0.0.26 store', async () => {
+	// Audit repair 13
+	it('loads and replays a file written by the published 0.0.26 store', async () => {
 		const directory = createTempDirectory('reading-legacy-')
 		try {
 			mkdirSync(join(directory.path, 'legacy-ready'))
@@ -166,7 +167,8 @@ describe('journey semantic replay', () => {
 			directory.destroy()
 		}
 	})
-	it('audit repair 2: journey listings budget and consume host notes before rendering', async () => {
+	// Audit repair 2
+	it('budgets journey listings and consumes host notes before rendering', async () => {
 		await toolset.required.destroy()
 		const note = new BrowserFixtureValue('')
 		const store = createMemoryBrowserJourneyStore()

@@ -8,6 +8,7 @@ import { readBrowserAccessibility } from '@src/core'
 import {
 	captureError,
 	createRecorder,
+	parseMatrix,
 	readProperty,
 	requireValue,
 	waitForCondition,
@@ -61,10 +62,68 @@ import {
 	BROWSER_HISTORY_RESTORE_CASES,
 	throwListenerError,
 	BROWSER_JOURNEY_MODULE_JAVASCRIPT,
+	BROWSER_JOURNEY_SEQUENCE_CASES,
+	BROWSER_JOURNEY_SERVICE_CASES,
+	BrowserCodegenOracle,
+	BrowserCompiledObserver,
+	BrowserElementDouble,
+	BrowserElementManagerDouble,
+	BrowserJourneyTransportRecorder,
+	BrowserViewDouble,
+	CDPClientScenarioContext,
+	ModelContextRegistry,
+	ToolActivatedEvent,
+	ToolCancelEvent,
+	buildBrowserReferenceTree,
+	buildCDPClientScenarios,
+	buildCDPClientTransitions,
+	buildToolAdmissionSubjects,
+	captureCodegenSource,
+	collectCDPClientCases,
+	collectToolAdmissionCases,
+	countBrowserFrontCalls,
+	createBrowserActionFixture,
+	createBrowserAbortedJourneyStore,
+	createBrowserAbortedJourneyWriteStore,
+	createBrowserConcurrentJourneyStore,
+	createBrowserFailingJourneyStore,
+	createBrowserFaultJourneyStore,
+	createBrowserFixtureSource,
+	createBrowserHeldJourneyStore,
+	createBrowserInertJourneyStore,
+	createBrowserJourneySequenceJourney,
+	createBrowserJourneyServiceJourney,
+	createBrowserObservedJourneyStore,
+	createBrowserPendingToolsetFixture,
+	createBrowserPopupFixture,
+	createBrowserStaleJourneyStore,
+	createCDPClientScenarioContext,
+	createCodegenGesture,
+	createCodegenSourceElement,
+	createToolAdmissionSource,
+	evaluateBrowserHit,
+	installModelContext,
+	matchesBrowserSubmitObserver,
+	matchesBrowserSubmitRead,
+	openBrowserJourneyPage,
+	parseModelContextOrigin,
+	projectCodegenOracle,
+	readBrowserJourneyOutcome,
+	readBrowserSubmitToken,
+	replyBrowserNavigationRetry,
 	createBrowserJourneyMalformedInputs,
 	instrumentBrowserJourneyModule,
 	requireBrowserJourneyElement,
 } from './setup.js'
+import { Emitter } from '@orkestrel/emitter'
+import { createTool } from '@orkestrel/tool'
+import type { CDPTransportEventMap } from '@src/core'
+import {
+	MemoryBrowserJourneyStore,
+	compileHitFunction,
+	compileSubmitObserverExpression,
+	compileSubmitReadExpression,
+} from '@src/core'
 
 describe('element protocol and compiler fixtures', () => {
 	it('records run writes while retaining the memory store validation and persistence', async () => {
@@ -1152,9 +1211,11 @@ describe('createDOMSnapshotResult', () => {
 		const nodeName = readProperty<readonly number[]>(nodes, 'nodeName')
 
 		const ancestors = [3]
-		while (true) {
-			const parent = requireValue(parentIndex[requireValue(ancestors.at(-1))])
-			if (parent < 0) break
+		for (
+			let parent = requireValue(parentIndex[3]);
+			parent >= 0;
+			parent = requireValue(parentIndex[parent])
+		) {
 			ancestors.push(parent)
 		}
 		const walked = ancestors.map((cursor) => requireValue(strings[requireValue(nodeName[cursor])]))
@@ -1537,5 +1598,287 @@ describe('instrumentBrowserJourneyModule', () => {
 				),
 			),
 		).toThrow('The module declares no execute that constructs a toolset over its page')
+	})
+})
+
+const CDP_CLIENT_SAMPLE_MARKDOWN = `# CDP Client Sample
+
+## Axes
+
+| column | part | from |
+| --- | --- | --- |
+| from | condition | phase |
+| event | condition | input |
+| to | outcome | next |
+| outcome | outcome | result |
+
+## Transitions
+
+| id | from | event | to | outcome | why | state | today |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cdp-1 | disconnected | connectStart | connecting | started | starts | holds | |
+| cdp-2 | disconnected | startOk \\| startFail | disconnected | noOp | ignores | holds | |
+| cdp-3 | disconnected | send | disconnected | rejectedDisconnected | rejects | holds | |
+| cdp-4 | disconnected | close \\| transportClose | disconnected | noOp | idles | holds | |
+| cdp-5 | disconnected | transportError | disconnected | errored | errors | holds | |
+| cdp-6 | connecting | connectStart | connecting | joined | joins | holds | |
+| cdp-7 | connecting | startOk | connected | connected | connects | holds | |
+| cdp-8 | connecting | startFail | disconnected | rejectedTransport | fails | holds | |
+| cdp-9 | connecting | send | connecting | rejectedDisconnected | rejects | holds | |
+| cdp-10 | connecting | close | disconnected | closedWhileConnecting | closes | holds | |
+| cdp-11 | connecting | transportClose | disconnected | rejectedTransport | drops | holds | |
+| cdp-12 | connecting | transportError | disconnected | errored | errors | holds | |
+| cdp-13 | connected | connectStart | connected | noOp | reuses | holds | |
+| cdp-14 | connected | startOk \\| startFail | connected | noOp | ignores | holds | |
+| cdp-15 | connected | send | connected | resolved | sends | holds | |
+| cdp-16 | connected | close | disconnected | closed | closes | holds | |
+| cdp-17 | connected | transportClose | disconnected | dropped | drops | holds | |
+| cdp-18 | connected | transportError | disconnected | errored | errors | holds | |
+`
+
+describe('remaining setup helpers and matrix builders', () => {
+	it('replies to navigation retries across initial and settled document requests', async () => {
+		const fixture = await createBrowserElementFixture()
+		try {
+			const current = new BrowserFixtureValue(fixture)
+			const attempts = new BrowserFixtureValue(0)
+			replyBrowserNavigationRetry(current, attempts, 'document', {
+				id: 901,
+				method: 'DOM.getDocument',
+				params: undefined,
+				sessionId: undefined,
+			})
+			replyBrowserNavigationRetry(current, attempts, 'document', {
+				id: 902,
+				method: 'DOM.getDocument',
+				params: undefined,
+				sessionId: undefined,
+			})
+			replyBrowserNavigationRetry(current, attempts, 'describe', {
+				id: 903,
+				method: 'DOM.describeNode',
+				params: undefined,
+				sessionId: undefined,
+			})
+			expect(attempts.value).toBe(3)
+		} finally {
+			await fixture.client.close()
+		}
+	})
+
+	it('constructs concurrent and failing journey store wrappers', async () => {
+		const base = new MemoryBrowserJourneyStore()
+		const concurrent = new BrowserFixtureValue(false)
+		const wrapped = createBrowserConcurrentJourneyStore(base, base, concurrent)
+		const sample = createBrowserJourneyServiceJourney(
+			requireValue(BROWSER_JOURNEY_SERVICE_CASES[0]),
+			(path) => path,
+		)
+		await wrapped.set(sample)
+		const stored = requireValue(await wrapped.get(sample.name))
+		expect(stored.journey.name).toBe(sample.name)
+
+		const failing = createBrowserFailingJourneyStore(base, [new Error('store failure')])
+		await expect(failing.set(stored.journey)).rejects.toThrow('store failure')
+	})
+
+	it('exercises compiled observer, hit evaluation, and submit expression helpers', () => {
+		const observer = new BrowserCompiledObserver()
+		observer.observe()
+		observer.disconnect()
+		expect(evaluateBrowserHit(compileHitFunction())).toEqual([true, false])
+		const observerExpr = compileSubmitObserverExpression(7)
+		const readExpr = compileSubmitReadExpression(7)
+		expect(readBrowserSubmitToken(observerExpr)).toBe(7)
+		expect(matchesBrowserSubmitObserver(observerExpr)).toBe(true)
+		expect(matchesBrowserSubmitRead(readExpr)).toBe(true)
+	})
+
+	it('builds reference trees and popup fixtures', async () => {
+		const tree = buildBrowserReferenceTree([
+			{ role: 'button', name: 'Save' },
+			{ role: 'link', name: 'Docs', href: '/docs' },
+		])
+		expect(tree).toBeDefined()
+		const popup = await createBrowserPopupFixture()
+		try {
+			expect(popup.page).toBeDefined()
+		} finally {
+			await popup.client.close()
+		}
+	})
+
+	it('builds service and sequence journey definitions from setup cases', () => {
+		const serviceCase = requireValue(BROWSER_JOURNEY_SERVICE_CASES[0])
+		const sequenceCase = requireValue(BROWSER_JOURNEY_SEQUENCE_CASES[0])
+		expect(
+			createBrowserJourneyServiceJourney(serviceCase, (path) => path).steps.length,
+		).toBeGreaterThan(0)
+		expect(
+			createBrowserJourneySequenceJourney(sequenceCase, (path) => path).steps.length,
+		).toBeGreaterThan(0)
+	})
+
+	it('records calls on element, element manager, view, action, and pending toolset doubles', async () => {
+		const calls: string[] = []
+		const element = new BrowserElementDouble('e1', 'button', 'Save', calls)
+		const combobox = new BrowserElementDouble('e2', 'combobox', 'Role', calls)
+		await element.click()
+		await element.fill('ok')
+		await combobox.select(['a'])
+		await element.focus()
+		await element.submit()
+		expect(await element.read()).toBeDefined()
+		expect(calls.length).toBe(6)
+
+		const manager = new BrowserElementManagerDouble('https://example.test', 'Example', calls)
+		await manager.outline()
+		await manager.find()
+		await manager.wait()
+		await manager.element('e1')
+		await manager.elements()
+		manager.clear()
+
+		const view = new BrowserViewDouble({ waited: false })
+		expect(await view.title()).toBe('Form')
+		expect(await view.read()).toBeDefined()
+		await expect(view.wait('ready')).rejects.toThrow(Error)
+
+		const action = createBrowserActionFixture({ action: 'click' })
+		expect(action.action).toBe('click')
+
+		const pending = createBrowserPendingToolsetFixture()
+		await pending.toolset.start()
+		const calling = pending.toolset.execute({
+			id: 'call-1',
+			name: 'checkout',
+			arguments: { search: 'cart' },
+		})
+		await waitForCondition('checkout', () => pending.invoked.count === 1)
+		pending.pending.resolve('done')
+		await expect(calling).resolves.toBeDefined()
+		await pending.toolset.destroy()
+	})
+
+	it('records journey transport calls and codegen oracle events', async () => {
+		const emitter = new Emitter<CDPTransportEventMap>()
+		const recorder = new BrowserJourneyTransportRecorder({
+			emitter,
+			start: async () => undefined,
+			send: async () => undefined,
+			close: async () => undefined,
+		})
+		await recorder.start()
+		await recorder.send(JSON.stringify({ id: 1, method: 'Page.enable' }))
+		expect(recorder.sent).toHaveLength(1)
+		recorder.clear()
+		expect(recorder.sent).toHaveLength(0)
+		await recorder.close()
+
+		const gesture = createCodegenGesture({ type: 'click', selector: '#save' })
+		expect(captureCodegenSource([gesture])).toBeInstanceOf(Array)
+		const sourceEl = createCodegenSourceElement({
+			querySelector: () => null,
+			elementFromPoint: () => null,
+		})
+		expect(sourceEl).toBeDefined()
+		const oracle = new BrowserCodegenOracle()
+		expect(oracle.steps).toEqual([])
+		expect(
+			projectCodegenOracle([{ action: 'click', target: { role: 'button', name: 'Save' } }]),
+		).toBeDefined()
+	})
+
+	it('opens journey pages and reads outcomes through context handles', async () => {
+		const fixture = await createBrowserElementFixture()
+		try {
+			const page = await openBrowserJourneyPage(
+				{
+					create: async () => fixture.page,
+				},
+				'https://example.test',
+				'<p>ok</p>',
+			)
+			expect(page).toBe(fixture.page)
+			expect(readBrowserJourneyOutcome).toBeDefined()
+		} finally {
+			await fixture.client.close()
+		}
+	})
+
+	it('wraps fault, observed, stale, inert, held, aborted, and front-counting doubles', async () => {
+		const fixture = await createBrowserElementFixture()
+		try {
+			const source = createBrowserFixtureSource(async () => [])
+			expect(await source.adopt()).toEqual([])
+			expect(countBrowserFrontCalls(fixture.transport)).toBe(0)
+		} finally {
+			await fixture.client.close()
+		}
+
+		const memory = new MemoryBrowserJourneyStore()
+		const calls = createRecorder<[string]>()
+		const observed = createBrowserObservedJourneyStore(memory, calls)
+		const sample = createBrowserJourneyServiceJourney(
+			requireValue(BROWSER_JOURNEY_SERVICE_CASES[0]),
+			(path) => path,
+		)
+		await observed.set(sample)
+		const stored = requireValue(await observed.get(sample.name))
+		expect(calls.calls.length).toBeGreaterThan(0)
+		expect(createBrowserFaultJourneyStore(memory)).toBeDefined()
+		expect(createBrowserStaleJourneyStore(memory, [])).toBeDefined()
+		expect(createBrowserInertJourneyStore(memory, stored.journey)).toBeDefined()
+		const pending = Promise.withResolvers<void>()
+		expect(
+			createBrowserHeldJourneyStore(memory, new BrowserFixtureValue(undefined), pending),
+		).toBeDefined()
+		pending.resolve()
+		const reached = createRecorder<[string]>()
+		expect(createBrowserAbortedJourneyStore(memory, reached)).toBeDefined()
+		const writes = createRecorder<[boolean]>()
+		expect(createBrowserAbortedJourneyWriteStore(memory, writes)).toBeDefined()
+	})
+
+	it('models WebMCP events, trustworthy origins, and registry contract exports', () => {
+		const activated = new ToolActivatedEvent('toolactivated', { toolName: 'lookup' })
+		const cancelled = new ToolCancelEvent('toolcancel', { toolName: 'lookup' })
+		expect(activated.toolName).toBe('lookup')
+		expect(cancelled.toolName).toBe('lookup')
+		expect(parseModelContextOrigin('https://example.test/app')).toBe('https://example.test')
+		expect(parseModelContextOrigin('http://example.test/app')).toBeUndefined()
+		expect(ModelContextRegistry.prototype).toBeInstanceOf(EventTarget)
+		expect('registerTool' in ModelContextRegistry.prototype).toBe(true)
+		expect(installModelContext).toHaveLength(1)
+	})
+
+	it('builds and collects CDPClient and tool-admission matrix scenarios', async () => {
+		const matrix = parseMatrix('cdp-client', CDP_CLIENT_SAMPLE_MARKDOWN)
+		const transitions = buildCDPClientTransitions(matrix)
+		expect(transitions).toHaveLength(21)
+		const scenarios = buildCDPClientScenarios(matrix)
+		expect(scenarios).toHaveLength(21)
+		const context = createCDPClientScenarioContext()
+		expect(context).toBeInstanceOf(CDPClientScenarioContext)
+		await context.cleanup()
+		const cdpCases = await collectCDPClientCases()
+		expect(cdpCases).toHaveLength(21)
+
+		const subjects = buildToolAdmissionSubjects()
+		expect(subjects).toHaveLength(80)
+		const source = createToolAdmissionSource(
+			createTool({ name: 'sample_tool', description: 'Sample', execute: () => 'ok' }),
+			{
+				name: 'sample_tool',
+				description: 'Sample',
+				schema: { type: 'object', properties: {} },
+				annotation: { debugging: false },
+				frame: 'main',
+				node: undefined,
+			},
+		)
+		expect(await source.adopt()).toHaveLength(1)
+		const admissionCases = await collectToolAdmissionCases()
+		expect(admissionCases).toHaveLength(80)
 	})
 })

@@ -36,7 +36,8 @@ const LIST = { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }
 describe('bin entry', () => {
 	beforeAll(() => requireBrowserBuild(ROOT, BUILT_ENTRY))
 
-	it('C1 validates BROWSE_CONTEXTS in the source entry like BROWSE_POOL', async () => {
+	// C1
+	it('validates BROWSE_CONTEXTS in the source entry like BROWSE_POOL', async () => {
 		const scratch = createScratch()
 		const entry = scratch.write('browse.ts', BROWSE_SOURCE_ENTRY)
 		try {
@@ -104,7 +105,8 @@ describe('bin entry', () => {
 			expect(readProfiles(profiles)).toEqual([])
 		} finally {
 			await child.destroy()
-			for (const pid of pids) if (inspectProcess(pid) !== false) process.kill(pid, 'SIGKILL')
+			for (const pid of pids.filter((id) => inspectProcess(id) !== false))
+				process.kill(pid, 'SIGKILL')
 			for (const pid of pids) await waitForProcessExit(pid)
 			scratch.destroy()
 		}
@@ -252,8 +254,9 @@ describe('bin entry', () => {
 		}
 	})
 
-	for (const value of ['two', '1.5', 'NaN', 'Infinity']) {
-		it(`refuses non-integer BROWSE_POOL=${value} with ENVIRONMENT`, async () => {
+	it.each(['two', '1.5', 'NaN', 'Infinity'])(
+		'refuses non-integer BROWSE_POOL=%s with ENVIRONMENT',
+		async (value) => {
 			const scratch = createScratch()
 			const child = new BrowseChild(BUILT_ENTRY, scratch.path, { BROWSE_POOL: value })
 			try {
@@ -266,24 +269,20 @@ describe('bin entry', () => {
 				await child.destroy()
 				scratch.destroy()
 			}
-		})
-	}
-	for (const value of ['0', '4', '-1']) {
-		it(`refuses out-of-range BROWSE_POOL=${value} with OPTIONS`, async () => {
-			const scratch = createScratch()
-			const child = new BrowseChild(BUILT_ENTRY, scratch.path, { BROWSE_POOL: value })
-			try {
-				expect(await child.ending).toStrictEqual({ code: 1, signal: null })
-				expect(child.lines).toEqual([])
-				expect(child.stderr).toBe(
-					'browse: ARGUMENT: pool.size must be an integer from 1 through 3\n',
-				)
-			} finally {
-				await child.destroy()
-				scratch.destroy()
-			}
-		})
-	}
+		},
+	)
+	it.each(['0', '4', '-1'])('refuses out-of-range BROWSE_POOL=%s with OPTIONS', async (value) => {
+		const scratch = createScratch()
+		const child = new BrowseChild(BUILT_ENTRY, scratch.path, { BROWSE_POOL: value })
+		try {
+			expect(await child.ending).toStrictEqual({ code: 1, signal: null })
+			expect(child.lines).toEqual([])
+			expect(child.stderr).toBe('browse: ARGUMENT: pool.size must be an integer from 1 through 3\n')
+		} finally {
+			await child.destroy()
+			scratch.destroy()
+		}
+	})
 
 	it.each(['0x720', '-1x2', '1.5x2', '1280', '1280x', 'widexhigh'])(
 		'refuses malformed BROWSE_VIEWPORT=%s before launching',

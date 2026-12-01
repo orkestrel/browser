@@ -25,8 +25,7 @@ describe('BrowserEmulationManager', () => {
 				headers: { test: 'one' },
 				offline: true,
 			})
-			if (operation === 'clear') await emulation.clear()
-			else await emulation.apply({})
+			await (operation === 'clear' ? emulation.clear() : emulation.apply({}))
 			expect(transport.sent.some((message) => message.method === 'Fetch.disable')).toBe(true)
 			expect(
 				transport.sent.filter((message) => message.method === 'Network.setExtraHTTPHeaders').at(-1)

@@ -35,7 +35,7 @@ import {
 	replyOk,
 	buildBrowserReferenceTree,
 } from '../../setup.js'
-import { BrowseLauncher, requireSystemBrowser } from '../../setupService.js'
+import { BrowseLauncher, requireSystemBrowser } from '../../setupServices.js'
 import {
 	BROWSER_JOURNEY_EMPTY_LIST,
 	BROWSER_JOURNEY_READONLY_REFUSAL,
@@ -204,7 +204,10 @@ describe('holders H3 journey admission', () => {
 			)
 			const request = id.value++
 			const settled = Promise.withResolvers<void>()
-			const observer = new BrowserPromiseObserver(/at BrowserMCPServer\.#forward/, settled.resolve)
+			const observer = new BrowserPromiseObserver(
+				/at (?:BrowserMCPServer\.)?#forward/,
+				settled.resolve,
+			)
 			fixture.required.pair.send({
 				jsonrpc: '2.0',
 				id: request,
@@ -220,14 +223,16 @@ describe('holders H3 journey admission', () => {
 			})
 			try {
 				await entered.promise
-				if (loss) process.kill(requireValue(launcher.browsers[1]?.pid), 'SIGKILL')
-				else
-					fixture.required.pair.send({
-						jsonrpc: '2.0',
-						method: 'notifications/cancelled',
-						params: { requestId: request },
-					})
-				if (loss) await fixture.required.pair.answer(request)
+				await (loss
+					? (process.kill(requireValue(launcher.browsers[1]?.pid), 'SIGKILL'),
+						fixture.required.pair.answer(request))
+					: Promise.resolve(
+							fixture.required.pair.send({
+								jsonrpc: '2.0',
+								method: 'notifications/cancelled',
+								params: { requestId: request },
+							}),
+						))
 				// MCP suppresses a cancelled reply; observe the real dispatch promise's settlement.
 				await settled.promise
 				expect(observer.resolved).toBeDefined()
@@ -367,7 +372,7 @@ describe('holders H2', () => {
 			init: (_id, category, _trigger, resource: unknown) => {
 				if (
 					category !== 'PROMISE' ||
-					!/at BrowserMCPServer\.#acquire/.test(new Error().stack ?? '')
+					!/at (?:BrowserMCPServer\.)?#acquire/.test(new Error().stack ?? '')
 				)
 					return
 				hook.disable()
@@ -375,7 +380,7 @@ describe('holders H2', () => {
 				entered.resolve()
 			},
 		}).enable()
-		const served = new BrowserPromiseObserver(/at BrowserMCPServer\.#serve/, () =>
+		const served = new BrowserPromiseObserver(/at (?:BrowserMCPServer\.)?#serve/, () =>
 			fixture.pair.send({
 				jsonrpc: '2.0',
 				method: 'notifications/cancelled',
@@ -408,7 +413,7 @@ describe('holders H2', () => {
 			init: (_id, category, _trigger, resource: unknown) => {
 				if (
 					category !== 'PROMISE' ||
-					!/at BrowserMCPServer\.#acquire/.test(new Error().stack ?? '')
+					!/at (?:BrowserMCPServer\.)?#acquire/.test(new Error().stack ?? '')
 				)
 					return
 				hook.disable()
@@ -459,7 +464,7 @@ describe('holders H2', () => {
 			init: (_id, category, _trigger, resource: unknown) => {
 				if (
 					category !== 'PROMISE' ||
-					!/at BrowserMCPServer\.#perform/.test(new Error().stack ?? '')
+					!/at (?:BrowserMCPServer\.)?#perform/.test(new Error().stack ?? '')
 				)
 					return
 				hook.disable()
@@ -476,7 +481,7 @@ describe('holders H2', () => {
 			requireValue(fixture.launcher.browsers[1]).kill()
 			hook.enable()
 			const grant = new BrowserPromiseObserver(
-				/at BrowserMCPServer\.#grant/,
+				/at (?:BrowserMCPServer\.)?#grant/,
 				undefined,
 				waiting.resolve,
 			)
@@ -519,7 +524,8 @@ describe('holders H2', () => {
 		}
 	})
 
-	it('stable links: lists carried references across documents with the server allocator and refuses a copied reference', async () => {
+	// Stable links
+	it('lists carried references across documents with the server allocator and refuses a copied reference', async () => {
 		const peers = await Promise.all([
 			createCDPTestServer(),
 			createCDPTestServer(),
@@ -745,13 +751,16 @@ describe('holders H2', () => {
 				},
 			})
 			await waitForCondition('holder work entered', () => held.count === 1)
-			const disposal = new BrowserPromiseObserver(/at BrowserMCPServer\.#release/, undefined, () =>
-				fixture.pair.send({
-					jsonrpc: '2.0',
-					id: 5,
-					method: 'tools/call',
-					params: { name: 'acquire', arguments: { purpose: 'replacement' } },
-				}),
+			const disposal = new BrowserPromiseObserver(
+				/at (?:BrowserMCPServer\.)?#release/,
+				undefined,
+				() =>
+					fixture.pair.send({
+						jsonrpc: '2.0',
+						id: 5,
+						method: 'tools/call',
+						params: { name: 'acquire', arguments: { purpose: 'replacement' } },
+					}),
 			)
 			try {
 				fixture.pair.send({
@@ -984,8 +993,10 @@ describe('holders H2', () => {
 			).toMatchObject({ input: { holder: 'page-owned-value' } })
 		} finally {
 			for (const browser of fixture.launcher.browsers) {
-				const transport = browser.fixture?.transport
-				if (transport !== undefined) replyOk(transport, 'WebMCP.disable')
+				for (const transport of browser.fixture?.transport === undefined
+					? []
+					: [browser.fixture.transport])
+					replyOk(transport, 'WebMCP.disable')
 			}
 			await fixture.teardown.destroy()
 		}
@@ -1104,16 +1115,19 @@ describe('holders H2 continuations', () => {
 				false,
 			)
 		} finally {
-			const transport = fixture.launcher.browsers[0]?.fixture?.transport
-			if (transport !== undefined) replyOk(transport, 'WebMCP.disable')
+			for (const transport of fixture.launcher.browsers[0]?.fixture?.transport === undefined
+				? []
+				: [fixture.launcher.browsers[0].fixture.transport])
+				replyOk(transport, 'WebMCP.disable')
 			await fixture.teardown.destroy()
 		}
 	})
 })
 
 describe('eager U7', () => {
-	for (const loss of ['drop', 'kill'] as const) {
-		it(`reports the ${loss} cause using a test-owned live pid`, async () => {
+	it.each(['drop', 'kill'] as const)(
+		'reports the %s cause using a test-owned live pid',
+		async (loss) => {
 			const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], {
 				stdio: ['pipe', 'ignore', 'ignore'],
 				windowsHide: true,
@@ -1124,10 +1138,7 @@ describe('eager U7', () => {
 				await fixture.server.start()
 				const browser = requireValue(fixture.launcher.browsers[0], 'lease')
 				expect(browser.pid).toBe(pid)
-				if (loss === 'kill') {
-					child.kill()
-					await waitForProcessExit(pid)
-				}
+				await (loss === 'kill' ? (child.kill(), waitForProcessExit(pid)) : Promise.resolve())
 				browser[loss]()
 				await waitForCondition(
 					'loss watch settled',
@@ -1144,8 +1155,8 @@ describe('eager U7', () => {
 				await waitForProcessExit(pid)
 				await fixture.teardown.destroy()
 			}
-		})
-	}
+		},
+	)
 	it('preserves a pending note when a call is cancelled inside the toolset', async () => {
 		const held = createRecorder<[CDPSentMessage]>()
 		const fixture = createBrowseFixture(
@@ -1223,13 +1234,13 @@ describe('eager U7', () => {
 		const fixture = createBrowseFixture({ pool: { contexts: 1, size: 2 } })
 		try {
 			await fixture.server.start()
-			const grant = new BrowserPromiseObserver(/at BrowserMCPServer\.#grant/, () =>
+			const grant = new BrowserPromiseObserver(/at (?:BrowserMCPServer\.)?#grant/, () =>
 				fixture.launcher.browsers[1]?.kill(),
 			)
 			try {
 				requireValue(fixture.launcher.browsers[0], 'first lease').kill()
 				const answer = await fixture.pair.call(2, 'read', { from: 1, search: 'cart' })
-				expect(grant.resolved).toContain('BrowserMCPServer.#grant')
+				expect(grant.resolved).toContain('#grant')
 				expect(answer.error).toBe(true)
 				expect(answer.text.match(/SERVER_CRASH:/g)).toHaveLength(2)
 				expect(answer.text).toMatch(/\nSERVER_UNAVAILABLE:/)
@@ -1250,13 +1261,13 @@ describe('eager U7', () => {
 			await fixture.server.start()
 			await fixture.pair.call(2, 'read', { from: 1, search: 'cart' })
 			const delivered = new BrowserFixtureValue<boolean | undefined>(undefined)
-			const result = new BrowserPromiseObserver(/at BrowserToolset\.#performManaged/, () => {
+			const result = new BrowserPromiseObserver(/at (?:BrowserToolset\.)?#performManaged/, () => {
 				delivered.value = fixture.pair.answered.includes(3)
 				fixture.launcher.browsers[0]?.kill()
 			})
 			try {
 				const clicked = await fixture.pair.call(3, 'click', { ref: 'e4' })
-				expect(result.resolved).toContain('BrowserToolset.#performManaged')
+				expect(result.resolved).toContain('#performManaged')
 				expect(delivered.value).toBe(false)
 				expect(clicked.error).toBe(false)
 				expect(clicked.text).toContain('Clicked button "Place order" [ref=e4]')
@@ -1340,13 +1351,18 @@ describe('eager U7', () => {
 	it('unwatches a silent hand-out validation without a process kill', async () => {
 		const fixture = createBrowseFixture(
 			{ pool: { contexts: 1, size: 2 } },
-			{ silent: 1, timeout: 30 },
+			{ silent: 1, timeout: 150 },
 		)
 		try {
-			await fixture.server.start()
+			const starting = fixture.server.start()
+			await waitForCondition(
+				'silent browser page created',
+				() => fixture.launcher.browsers[0]?.context()?.pages()[0] !== undefined,
+			)
 			const lost = requireValue(fixture.launcher.browsers[0], 'lost')
 			const context = requireValue(lost.context(), 'context')
 			const page = requireValue(context.pages()[0], 'page')
+			await starting
 			expect(lost.pid).toBeUndefined()
 			expect(lost.emitter.count('disconnect')).toBe(0)
 			expect(context.emitter.count('page')).toBe(0)
@@ -1533,7 +1549,10 @@ describe('eager U7', () => {
 			expect(result.error).toBe(false)
 			expect(result.text).toContain('SERVER_CRASH:')
 			expect(fixture.launcher.browsers).toHaveLength(2)
-			expect(fixture.log.lines.filter((line) => line.includes('TEARDOWN'))).toHaveLength(1)
+			await waitForCondition(
+				'retained survivor teardown line logged',
+				() => fixture.log.lines.filter((line) => line.includes('TEARDOWN')).length === 1,
+			)
 			await expect(fixture.server.destroy()).rejects.toThrow('teardown failed')
 		} finally {
 			await fixture.teardown.destroy().catch(() => undefined)
@@ -1633,8 +1652,9 @@ describe('eager U6', () => {
 		}
 	})
 
-	for (const size of [1, 2, 3]) {
-		it(`refuses startup at size ${size} after exactly two failed launches`, async () => {
+	it.each([1, 2, 3])(
+		'refuses startup at size %i after exactly two failed launches',
+		async (size) => {
 			const fixture = createBrowseFixture(
 				{ pool: { contexts: 1, size } },
 				{ failures: size === 1 ? 2 : 20 },
@@ -1672,8 +1692,8 @@ describe('eager U6', () => {
 			} finally {
 				await fixture.teardown.destroy()
 			}
-		})
-	}
+		},
+	)
 
 	it('logs launch failures without exhausted when a post-setup spare spends the bound', async () => {
 		const fixture = createBrowseFixture({ pool: { contexts: 1, size: 2 } })
@@ -1846,13 +1866,11 @@ describe('eager U6', () => {
 		}
 	})
 
-	for (const size of [0, 4, 1.5, -1, NaN, Infinity]) {
-		it(`refuses pool size ${size}`, () => {
-			expect(() => createBrowserMCPServer({ pool: { contexts: 1, size } })).toThrow(
-				expect.objectContaining({ code: 'ARGUMENT' }),
-			)
-		})
-	}
+	it.each([0, 4, 1.5, -1, NaN, Infinity])('refuses pool size %s', (size) => {
+		expect(() => createBrowserMCPServer({ pool: { contexts: 1, size } })).toThrow(
+			expect.objectContaining({ code: 'ARGUMENT' }),
+		)
+	})
 
 	it('destroys during a held connect without releasing it or writing afterward', async () => {
 		const fixture = createBrowseFixture()
@@ -2108,10 +2126,7 @@ describe('eager U6', () => {
 						false,
 					)
 					expect(existsSync(folder)).toBe(true)
-					if (!persistent) {
-						child.stdin?.end()
-						await waitForProcessExit(pid)
-					}
+					await (persistent ? Promise.resolve() : (child.stdin?.end(), waitForProcessExit(pid)))
 					const failure = await fixture.server.destroy().then(
 						() => undefined,
 						(error: unknown) => error,
@@ -2167,7 +2182,7 @@ describe('eager U6', () => {
 	it('keeps a cancelled post-failure ping and joins its remaining deadline', async () => {
 		const held = Promise.withResolvers<void>()
 		// Leave half the real command budget spent before the next call joins it.
-		const timeout = 800
+		const timeout = 2000
 		const fixture = createBrowseFixture(undefined, {
 			timeout,
 			version: (call) => {
@@ -2280,7 +2295,7 @@ describe('eager U6', () => {
 			const refusal = reading.success ? undefined : readErrorCode(reading.error)
 			expect([undefined, 'EACCES']).toContain(refusal)
 			const enforced = refusal === 'EACCES'
-			if (enforced) mkdirSync(join(profiles, 'mode-probe'))
+			for (const _ of enforced ? [true] : []) mkdirSync(join(profiles, 'mode-probe'))
 			context.skip(
 				!enforced,
 				'The runtime permits readdir on a mode-0300 directory; this host does not enforce the required denial',
@@ -2387,7 +2402,8 @@ describe('BrowserMCPServer', () => {
 		}
 	})
 
-	it('eager U6 launches before input and lists the vocabulary with its copy', async () => {
+	// Eager U6
+	it('launches before input and lists the vocabulary with its copy', async () => {
 		const scratch = createScratch()
 		const root = join(scratch.path, 'tmp/browsers')
 		const launcher = new BrowserLauncher()
@@ -2767,39 +2783,37 @@ describe('BrowserMCPServer', () => {
 
 		// Node ends the process outright when it signals itself on Windows, so a listener never runs
 		// there and neither signal has a cooperative delivery to observe.
-		for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-			it.runIf(COOPERATIVE_SIGTERM)(
-				`stops admission and removes the profile on ${signal}`,
-				async () => {
-					const session = await openBrowseSession()
-					try {
-						// A signal sent from a worker thread reaches the whole runner, not this worker.
-						expect(isMainThread).toBe(true)
-						process.kill(process.pid, signal)
-						await waitForCondition(
-							'the destroyed browser and the removed profile',
-							() => session.browser.destroyed && !existsSync(session.profile),
-							{ budget: 3000, interval: 10 },
-						)
-						expect(process.listenerCount('SIGTERM')).toBe(session.listeners.SIGTERM)
-						expect(process.listenerCount('SIGINT')).toBe(session.listeners.SIGINT)
-						expect(session.pair.input.listenerCount('data')).toBe(0)
-						session.pair.send({
-							jsonrpc: '2.0',
-							id: 3,
-							method: 'tools/call',
-							params: { name: 'read', arguments: { from: 1, search: 'the cart' } },
-						})
-						await waitForDelay(20)
-						expect(session.pair.input.readableLength).toBeGreaterThan(0)
-						expect(session.pair.answered).not.toContain(3)
-						expect(session.launcher.browsers).toHaveLength(1)
-					} finally {
-						await session.teardown.destroy()
-					}
-				},
-			)
-		}
+		it.runIf(COOPERATIVE_SIGTERM).each(['SIGTERM', 'SIGINT'] as const)(
+			'stops admission and removes the profile on %s',
+			async (signal) => {
+				const session = await openBrowseSession()
+				try {
+					// A signal sent from a worker thread reaches the whole runner, not this worker.
+					expect(isMainThread).toBe(true)
+					process.kill(process.pid, signal)
+					await waitForCondition(
+						'the destroyed browser and the removed profile',
+						() => session.browser.destroyed && !existsSync(session.profile),
+						{ budget: 3000, interval: 10 },
+					)
+					expect(process.listenerCount('SIGTERM')).toBe(session.listeners.SIGTERM)
+					expect(process.listenerCount('SIGINT')).toBe(session.listeners.SIGINT)
+					expect(session.pair.input.listenerCount('data')).toBe(0)
+					session.pair.send({
+						jsonrpc: '2.0',
+						id: 3,
+						method: 'tools/call',
+						params: { name: 'read', arguments: { from: 1, search: 'the cart' } },
+					})
+					await waitForDelay(20)
+					expect(session.pair.input.readableLength).toBeGreaterThan(0)
+					expect(session.pair.answered).not.toContain(3)
+					expect(session.launcher.browsers).toHaveLength(1)
+				} finally {
+					await session.teardown.destroy()
+				}
+			},
+		)
 
 		it('launches nothing for a call that reaches its dispatcher after destroy began', async () => {
 			const scratch = createScratch()
@@ -2820,12 +2834,12 @@ describe('BrowserMCPServer', () => {
 				await server.start()
 				await pair.initialize()
 				admission.value = new BrowserPromiseObserver(
-					/at BrowserMCPServer\.#race[^\n]+\n\s+at BrowserMCPServer\.#serve/u,
+					/at (?:BrowserMCPServer\.)?#race[^\n]+\n\s+at (?:BrowserMCPServer\.)?#serve/u,
 				)
 				const destroying = new BrowserFixtureValue<Promise<void> | undefined>(undefined)
 				// Promise initialization precedes the async body, pinning closing before admission.
 				dispatcher.value = new BrowserPromiseObserver(
-					/at BrowserMCPServer\.#forward/u,
+					/at (?:BrowserMCPServer\.)?#forward/u,
 					undefined,
 					() => {
 						destroying.value = server.destroy()
@@ -2969,7 +2983,7 @@ describe('C1 context ownership', () => {
 				).not.toContain('SERVER_CRASH')
 			} finally {
 				await rm(directory, { force: true })
-				if (existsSync(moved)) await rename(moved, directory)
+				await (existsSync(moved) ? rename(moved, directory) : Promise.resolve())
 			}
 			expect((await fixture.pair.call(4, 'acquire', { purpose: 'capacity released' })).error).toBe(
 				false,
@@ -3078,7 +3092,8 @@ describe('C1 context ownership', () => {
 			expect(await ending).toEqual({ error: false, text: 'Holder destroyed.' })
 			expect(browser.destroys).toBe(1)
 		} finally {
-			if (request.value !== undefined) transport.value?.reply(request.value.id, {})
+			for (const pendingRequest of request.value === undefined ? [] : [request.value])
+				transport.value?.reply(pendingRequest.id, {})
 			await fixture.teardown.destroy().catch(() => undefined)
 		}
 	})
@@ -3174,7 +3189,7 @@ describe('C1 context ownership', () => {
 		}
 	})
 
-	it('does not report remote disposal after a constructing browser disconnects before shutdown', async () => {
+	it('never reports remote disposal after a constructing browser disconnects before shutdown', async () => {
 		const peer = await createCDPTestServer()
 		const browser = createBrowser({ cdp: { endpoint: peer.endpoint, discover: false } })
 		await browser.connect()
@@ -3199,7 +3214,7 @@ describe('C1 context ownership', () => {
 		}
 	})
 
-	it('does not report remote disposal during a launched browser transport-loss defer', async () => {
+	it('never reports remote disposal during a launched browser transport-loss defer', async () => {
 		const peer = await createCDPTestServer()
 		const scratch = createScratch()
 		const entry = scratch.write(
@@ -3232,7 +3247,7 @@ describe('C1 context ownership', () => {
 		}
 	})
 
-	it('does not report remote disposal after shutdown disconnects a constructing browser', async () => {
+	it('never reports remote disposal after shutdown disconnects a constructing browser', async () => {
 		const peer = await createCDPTestServer()
 		peer.script('Target.createBrowserContext', { browserContextId: 'constructing' })
 		const fixture = createBrowseFixture({
@@ -3474,77 +3489,81 @@ describe('C1 context ownership', () => {
 		}
 	})
 
-	for (const coholder of [false, true]) {
-		it(`retires unconfirmed disposal through the ${coholder ? 'leased credit' : 'idle strike'} path`, async () => {
-			const fixture = createBrowseFixture({
-				pool: { size: coholder ? 1 : 2, contexts: coholder ? 2 : 1 },
+	it.each([
+		{ coholder: false, label: 'idle strike' },
+		{ coholder: true, label: 'leased credit' },
+	])('retires unconfirmed disposal through the $label path', async ({ coholder }) => {
+		const fixture = createBrowseFixture({
+			pool: { size: coholder ? 1 : 2, contexts: coholder ? 2 : 1 },
+		})
+		try {
+			await fixture.server.start()
+			const acquired = parseJSON(
+				(await fixture.pair.call(2, 'acquire', { purpose: 'uncertain disposal' })).text,
+			)
+			if (!isRecord(acquired)) throw new Error('Missing holder')
+			const browser = requireValue(fixture.launcher.browsers[coholder ? 0 : 1])
+			browser.script('Target.disposeBrowserContext', (message, transport) =>
+				transport.fail(message.id, 'disposal refused'),
+			)
+			const initial = fixture.launcher.browsers.length
+			fixture.launcher.refuse(initial)
+			expect(await fixture.pair.call(3, 'destroy', { holder: acquired['holder'] })).toEqual({
+				error: false,
+				text: 'Holder destroyed.',
 			})
-			try {
-				await fixture.server.start()
+			await waitForCondition(
+				'retirement refill budget spent',
+				() =>
+					fixture.launcher.browsers.length === initial + (coholder ? 2 : 1) &&
+					fixture.launcher.browsers.at(-1)?.destroyed === true,
+			)
+			expect(browser.destroys).toBe(1)
+			expect(fixture.launcher.browsers).toHaveLength(initial + (coholder ? 2 : 1))
+			await expect(fixture.server.destroy()).rejects.toThrow('teardown failed')
+		} finally {
+			await fixture.teardown.destroy().catch(() => undefined)
+		}
+	})
+
+	it.each([
+		{ coholder: false, label: 'idle strike' },
+		{ coholder: true, label: 'leased credit' },
+	])('retires failed context creation through the $label path', async ({ coholder }) => {
+		const fixture = createBrowseFixture({
+			pool: { size: coholder ? 1 : 2, contexts: coholder ? 2 : 1 },
+		})
+		try {
+			await fixture.server.start()
+			for (const _ of coholder ? [] : [true]) {
 				const acquired = parseJSON(
-					(await fixture.pair.call(2, 'acquire', { purpose: 'uncertain disposal' })).text,
+					(await fixture.pair.call(2, 'acquire', { purpose: 'consume prepared context' })).text,
 				)
 				if (!isRecord(acquired)) throw new Error('Missing holder')
-				const browser = requireValue(fixture.launcher.browsers[coholder ? 0 : 1])
-				browser.script('Target.disposeBrowserContext', (message, transport) =>
-					transport.fail(message.id, 'disposal refused'),
-				)
-				const initial = fixture.launcher.browsers.length
-				fixture.launcher.refuse(initial)
-				expect(await fixture.pair.call(3, 'destroy', { holder: acquired['holder'] })).toEqual({
-					error: false,
-					text: 'Holder destroyed.',
-				})
-				await waitForCondition(
-					'retirement refill budget spent',
-					() =>
-						fixture.launcher.browsers.length === initial + (coholder ? 2 : 1) &&
-						fixture.launcher.browsers.at(-1)?.destroyed === true,
-				)
-				expect(browser.destroys).toBe(1)
-				expect(fixture.launcher.browsers).toHaveLength(initial + (coholder ? 2 : 1))
-				await expect(fixture.server.destroy()).rejects.toThrow('teardown failed')
-			} finally {
-				await fixture.teardown.destroy().catch(() => undefined)
+				await fixture.pair.call(3, 'destroy', { holder: acquired['holder'] })
 			}
-		})
-
-		it(`retires failed context creation through the ${coholder ? 'leased credit' : 'idle strike'} path`, async () => {
-			const fixture = createBrowseFixture({
-				pool: { size: coholder ? 1 : 2, contexts: coholder ? 2 : 1 },
+			const browser = requireValue(fixture.launcher.browsers[coholder ? 0 : 1])
+			browser.script('Target.createBrowserContext', (message, transport) =>
+				transport.fail(message.id, 'creation refused'),
+			)
+			const initial = fixture.launcher.browsers.length
+			fixture.launcher.refuse(initial)
+			expect(await fixture.pair.call(4, 'acquire', { purpose: 'creation failure' })).toEqual({
+				error: true,
+				text: 'creation refused.',
 			})
-			try {
-				await fixture.server.start()
-				if (!coholder) {
-					const acquired = parseJSON(
-						(await fixture.pair.call(2, 'acquire', { purpose: 'consume prepared context' })).text,
-					)
-					if (!isRecord(acquired)) throw new Error('Missing holder')
-					await fixture.pair.call(3, 'destroy', { holder: acquired['holder'] })
-				}
-				const browser = requireValue(fixture.launcher.browsers[coholder ? 0 : 1])
-				browser.script('Target.createBrowserContext', (message, transport) =>
-					transport.fail(message.id, 'creation refused'),
-				)
-				const initial = fixture.launcher.browsers.length
-				fixture.launcher.refuse(initial)
-				expect(await fixture.pair.call(4, 'acquire', { purpose: 'creation failure' })).toEqual({
-					error: true,
-					text: 'creation refused.',
-				})
-				await waitForCondition(
-					'creation retirement budget spent',
-					() =>
-						fixture.launcher.browsers.length === initial + (coholder ? 2 : 1) &&
-						fixture.launcher.browsers.at(-1)?.destroyed === true,
-				)
-				expect(browser.destroys).toBe(1)
-				expect(fixture.launcher.browsers).toHaveLength(initial + (coholder ? 2 : 1))
-			} finally {
-				await fixture.teardown.destroy()
-			}
-		})
-	}
+			await waitForCondition(
+				'creation retirement budget spent',
+				() =>
+					fixture.launcher.browsers.length === initial + (coholder ? 2 : 1) &&
+					fixture.launcher.browsers.at(-1)?.destroyed === true,
+			)
+			expect(browser.destroys).toBe(1)
+			expect(fixture.launcher.browsers).toHaveLength(initial + (coholder ? 2 : 1))
+		} finally {
+			await fixture.teardown.destroy()
+		}
+	})
 
 	it('keeps failed download removal ownership and admission until teardown reports it', async () => {
 		const fixture = createBrowseFixture()

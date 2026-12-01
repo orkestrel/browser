@@ -51,7 +51,8 @@ describe('readBrowserToken and readBrowserStates', () => {
 		'reads pressed token $token without trimming',
 		({ token, normalized, pressed }) => {
 			const button = document.createElement('button')
-			if (token !== undefined) button.setAttribute('aria-pressed', token)
+			for (const attr of token === undefined ? [] : [token])
+				button.setAttribute('aria-pressed', attr)
 			expect(readBrowserToken(button, 'aria-pressed')).toBe(normalized)
 			expect(readBrowserStates(button, 'button')).toEqual(pressed === undefined ? {} : { pressed })
 		},
@@ -711,7 +712,7 @@ describe.each(['DOM', 'compiled'])('rendered capture %s', (placement) => {
 		for (const distill of [true, false])
 			expect(reading.text({ distill }).text.replace(/\s+/g, ' ').trim()).toBe(RENDERED_TEXT)
 	})
-	it('rendered capture removes invisible alt text and drops active head elements', () => {
+	it('removes invisible alt text and drops active head elements in rendered capture', () => {
 		const document = createProbeDocument(RENDERED_PAGE)
 		const capture = read(document.documentElement)
 		const markdown = createBrowserContent(capture).markdown().text
@@ -720,7 +721,7 @@ describe.each(['DOM', 'compiled'])('rendered capture %s', (placement) => {
 		expect(capture.html).not.toContain('<head')
 		expect(capture.title).toBe('Rendered reading')
 	})
-	it('rendered capture empties roots under hidden ancestors including shadow hosts', () => {
+	it('empties roots under hidden ancestors including shadow hosts in rendered capture', () => {
 		const document = createProbeDocument(RENDERED_PAGE)
 		requireValue(document.defaultView).eval(RENDERED_SHADOW_EXPRESSION)
 		expect(document.body.innerText).not.toContain('Notes pane inactive')
@@ -730,7 +731,7 @@ describe.each(['DOM', 'compiled'])('rendered capture %s', (placement) => {
 				.html,
 		).toBe('')
 	})
-	it('rendered capture copies without constructors or live mutations', () => {
+	it('copies without constructors or live mutations in rendered capture', () => {
 		const document = createProbeDocument('<main><p>Text</p></main>')
 		const view = requireValue(document.defaultView)
 		const count = new BrowserFixtureValue(0)
@@ -761,14 +762,14 @@ describe.each(['DOM', 'compiled'])('rendered capture %s', (placement) => {
 		document.documentElement.cloneNode(true)
 		expect(count.value).toBe(1)
 	})
-	it('rendered capture measures pruned markup against the result limit', () => {
+	it('measures pruned markup against the result limit in rendered capture', () => {
 		const document = createProbeDocument(
 			`<div style="display:none">${'x'.repeat(BROWSER_RESULT_LIMIT)}</div><p>Small rendered page</p>`,
 		)
 		expect(document.documentElement.outerHTML.length).toBeGreaterThan(BROWSER_RESULT_LIMIT)
 		expect(read(document.documentElement).html).toContain('Small rendered page')
 	})
-	it('rendered capture retains auto contents, textarea values, and disconnected data', () => {
+	it('retains auto contents, textarea values, and disconnected data in rendered capture', () => {
 		const document = createProbeDocument(
 			'<div style="position:absolute;top:5000px;content-visibility:auto">Auto offscreen</div><textarea>Draft area</textarea>',
 		)
