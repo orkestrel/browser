@@ -122,7 +122,7 @@ describe('BrowserNetworkManager', () => {
 			phrase: 'Created',
 			address: '127.0.0.1',
 			worker: false,
-			timing: {
+			timeline: {
 				proxy: undefined,
 				dns: { start: 0, end: 1 },
 				connect: { start: 1, end: 3 },

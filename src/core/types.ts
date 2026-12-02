@@ -129,7 +129,7 @@ export interface CDPTransportInterface {
  * Maps the events a {@link CDPClientInterface} emits.
  *
  * @remarks
- * `connect` fires once the transport started and dispatch began; `close`
+ * `connect` fires after the transport started and dispatch began; `close`
  * fires after an explicit teardown, including one that interrupted a
  * pending `connect()`; `drop` fires when the transport ended without a
  * close request; `error` carries a transport-level fault (unknown shape —
@@ -1182,19 +1182,19 @@ export interface BrowserSecurity {
 }
 
 /** Describes the start/end pair for one network timing phase. */
-export interface BrowserTimingRange {
+export interface BrowserPhaseSpan {
 	readonly start: number
 	readonly end: number
 }
 
 /** Holds network timing values in milliseconds relative to request time. */
-export interface BrowserTiming {
+export interface BrowserTimeline {
 	readonly request: number
-	readonly proxy: BrowserTimingRange | undefined
-	readonly dns: BrowserTimingRange | undefined
-	readonly connect: BrowserTimingRange | undefined
-	readonly ssl: BrowserTimingRange | undefined
-	readonly send: BrowserTimingRange | undefined
+	readonly proxy: BrowserPhaseSpan | undefined
+	readonly dns: BrowserPhaseSpan | undefined
+	readonly connect: BrowserPhaseSpan | undefined
+	readonly ssl: BrowserPhaseSpan | undefined
+	readonly send: BrowserPhaseSpan | undefined
 	readonly receive: number | undefined
 }
 
@@ -1214,7 +1214,7 @@ export interface BrowserResponse {
 	readonly cached: boolean
 	readonly worker: boolean
 	readonly timestamp: number
-	readonly timing: BrowserTiming | undefined
+	readonly timeline: BrowserTimeline | undefined
 	readonly security: BrowserSecurity | undefined
 }
 

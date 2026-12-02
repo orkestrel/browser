@@ -77,7 +77,7 @@ describe('BrowserToolset over a real page through createToolManager().execute', 
 	const browser = new BrowserFixtureValue<BrowserInterface | undefined>(undefined)
 	const port = new BrowserFixtureValue<number | undefined>(undefined)
 
-	// Each resource registers its release as soon as it exists, so a later acquisition that
+	// Each resource registers its release when it exists, so a later acquisition that
 	// rejects still releases the earlier ones.
 	beforeAll(async () => {
 		const server = await createFixtureServer()

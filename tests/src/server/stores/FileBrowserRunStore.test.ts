@@ -4,6 +4,7 @@ import { afterEach, describe, it, expect } from 'vitest'
 import {
 	createScratch,
 	createLink,
+	destroyScratch,
 	supportsFileLinks,
 	supportsDirectoryLinks,
 } from '@orkestrel/test/server'
@@ -19,8 +20,8 @@ import { BROWSER_RUN_STORE_CASES } from '../../../setup.js'
 const scratches: ScratchInterface[] = []
 
 describe('FileBrowserRunStore suite', () => {
-	afterEach(() => {
-		for (const scratch of scratches.splice(0)) scratch.destroy()
+	afterEach(async () => {
+		for (const scratch of scratches.splice(0)) await destroyScratch(scratch)
 	})
 	describe('run store', () => {
 		it.for(BROWSER_RUN_STORE_CASES)('runs $title', async (entry, context) => {

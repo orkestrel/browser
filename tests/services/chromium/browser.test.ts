@@ -694,7 +694,7 @@ describe('Browser real launch', () => {
 			expect(disconnect.count).toBe(1)
 			expect(isRunning(livePid)).toBe(false)
 		} finally {
-			// Safety net — no-op once close() has already torn everything down.
+			// Safety net — no-op after close() has already torn everything down.
 			await owner.value?.destroy()
 			await second.value?.destroy()
 		}
@@ -744,7 +744,7 @@ describe('Browser proofs against the fixture pages', () => {
 	const registry = new BrowserFixtureValue<BrowserInterface | undefined>(undefined)
 	const port = new BrowserFixtureValue<number | undefined>(undefined)
 
-	// Each resource registers its release as soon as it exists, so a later acquisition that
+	// Each resource registers its release when it exists, so a later acquisition that
 	// rejects still releases the earlier ones, and no release reads an unassigned binding.
 	beforeAll(async () => {
 		const server = await createFixtureServer()

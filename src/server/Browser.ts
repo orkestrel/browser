@@ -549,7 +549,7 @@ export class Browser implements BrowserInterface {
 	#bindProcess(process: ChildProcess): void {
 		this.#unbindProcess()
 		// A launcher that handed the endpoint on has already exited, and its exit
-		// says nothing about the browser now serving CDP. That browser has no
+		// says nothing about the browser serving CDP. That browser has no
 		// child handle, so the transport reports its death.
 		if (this.#servingPid !== undefined) return
 		process.once('exit', this.#processExitHandler)

@@ -16,8 +16,8 @@ import {
 	parseBrowserConsoleMessage,
 	parseBrowserRect,
 	parseBrowserSecurity,
-	parseBrowserTiming,
-	parseBrowserTimingRange,
+	parseBrowserPhaseSpan,
+	parseBrowserTimeline,
 	parseCodegenActionPayload,
 	parseNumberArray,
 	parseSnapshotString,
@@ -192,7 +192,7 @@ describe('network timing parsers', () => {
 			receiveHeadersEnd: 9,
 		}
 
-		expect(parseBrowserTiming(timing)).toEqual({
+		expect(parseBrowserTimeline(timing)).toEqual({
 			request: 10,
 			proxy: undefined,
 			dns: { start: 0, end: 2 },
@@ -201,18 +201,18 @@ describe('network timing parsers', () => {
 			send: { start: 5, end: 6 },
 			receive: 9,
 		})
-		expect(parseBrowserTimingRange(timing, 'dnsStart', 'dnsEnd')).toEqual({
+		expect(parseBrowserPhaseSpan(timing, 'dnsStart', 'dnsEnd')).toEqual({
 			start: 0,
 			end: 2,
 		})
 	})
 
 	it('rejects non-finite, negative, and reversed protocol timing values', () => {
-		expect(parseBrowserTiming({ requestTime: Number.NaN })).toBeUndefined()
-		expect(parseBrowserTiming({ requestTime: -1 })).toBeUndefined()
-		expect(parseBrowserTimingRange({ start: 2, end: 1 }, 'start', 'end')).toBeUndefined()
+		expect(parseBrowserTimeline({ requestTime: Number.NaN })).toBeUndefined()
+		expect(parseBrowserTimeline({ requestTime: -1 })).toBeUndefined()
+		expect(parseBrowserPhaseSpan({ start: 2, end: 1 }, 'start', 'end')).toBeUndefined()
 		expect(
-			parseBrowserTimingRange({ start: 0, end: Number.POSITIVE_INFINITY }, 'start', 'end'),
+			parseBrowserPhaseSpan({ start: 0, end: Number.POSITIVE_INFINITY }, 'start', 'end'),
 		).toBeUndefined()
 	})
 
@@ -306,11 +306,11 @@ describe('journey parsers', () => {
 		}
 		expect(parseBrowserJourney(journey)).toEqual(journey)
 	})
-	it('contains hostile property reads', () => {
+	it('contains unexpected property reads', () => {
 		const value = Object.defineProperty({}, 'format', {
 			enumerable: true,
 			get: () => {
-				throw new Error('hostile')
+				throw new Error('unexpected')
 			},
 		})
 		expect(parseBrowserJourney(value)).toBeUndefined()

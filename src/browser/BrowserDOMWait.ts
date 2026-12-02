@@ -13,7 +13,7 @@ import { isBrowserDocument } from './helpers.js'
  * frame or an open shadow root that appears joins the observation,
  * and a root that departed (a replaced frame document, a removed shadow root) leaves it, with its
  * observer disconnected and its listeners removed. The check runs before the wait parks and
- * again after every subscription, and no check runs once the deadline, counted from `start`, has
+ * again after every subscription, and no check runs after the deadline, counted from `start`, has
  * passed, which the wait reads again after `roots` returns. The wait settles one time: on the
  * check's first value, on the signal's abort with its reason, at the deadline with
  * `TIMEOUT`, on a `pagehide` in the first root's window with `GONE`, or with whatever

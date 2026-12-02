@@ -288,7 +288,7 @@ describe('BrowserHARManager', () => {
 		await client.close()
 	})
 
-	it('preserves hostile header names as own replay values without prototype mutation', () => {
+	it('preserves unexpected header names as own replay values without prototype mutation', () => {
 		const headers = browserHARHeadersToRecord([
 			{ name: '__proto__', value: 'safe' },
 			{ name: 'constructor', value: 'header' },

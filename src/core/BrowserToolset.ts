@@ -1606,7 +1606,7 @@ export class BrowserToolset implements BrowserToolsetInterface {
 		return popups
 	}
 
-	// Hands the popups announced during the action to the popup handler once the action ends, which
+	// Hands the popups announced during the action to the popup handler after the action ends, which
 	// moves the view to none the action already moved it past.
 	#flush(arrivals: BrowserPopupArrivals): void {
 		this.#arrivals.delete(arrivals)
@@ -2367,7 +2367,7 @@ export class BrowserToolset implements BrowserToolsetInterface {
 	}
 
 	// Follows a popup opened outside an action; one announced during an action that holds a popup
-	// record waits for that action, and once the view moved to it, its opener is no longer the view.
+	// record waits for that action, and after the view moved to it, its opener is no longer the view.
 	#handlePopup(opener: BrowserPageInterface, popup: BrowserPageInterface): void {
 		if (opener !== this.#page || popup.closed) return
 		if (this.#arrivals.size > 0) {

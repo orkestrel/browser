@@ -178,7 +178,7 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 	readonly #accessibility: BrowserAccessibility
 	readonly #diagnostics: BrowserDiagnostics
 	readonly #clock: BrowserClock
-	// Each frame has one owning session, whose attempt settles to that session once its domains enable.
+	// Each frame has one owning session, whose attempt settles to that session after its domains enable.
 	readonly #frameSessions: Map<
 		string,
 		{ readonly session: string; readonly attempt: Promise<string> }
@@ -1527,7 +1527,7 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 		}
 	}
 
-	// Publishes a page this page opened once this page is published itself, so the observer of this
+	// Publishes a page this page opened after this page is published itself, so the observer of this
 	// page sees it before any page it opened.
 	#publish(popup: BrowserPage): void {
 		void this.#announcement.promise.then(

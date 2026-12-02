@@ -129,7 +129,7 @@ describe('BrowserReading', () => {
 		expect(() => reading.text({ limit: 0 })).toThrow(BrowserError)
 	})
 
-	it('reports stale once the navigation epoch advances past the one recorded at construction', () => {
+	it('reports stale after the navigation epoch advances past the one recorded at construction', () => {
 		const epoch = new BrowserFixtureValue(3)
 		const reading: BrowserContentInterface = createBrowserContent({
 			url,

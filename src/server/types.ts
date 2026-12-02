@@ -231,7 +231,7 @@ export interface BrowserOptions {
  *
  * **Lifecycle:**
  * - `discover` — passive CDP probe, no side effects
- * - `connect` — establish connection using the strategy above
+ * - `connect` — establish connection using the preceding strategy
  * - `adopt` — explicitly assume responsibility for terminating the connected
  *   browser, including a browser this instance attached to over CDP
  * - `disconnect` — detach from the browser. For attached CDP connections this

@@ -89,7 +89,7 @@ describe('BrowserDownload', () => {
 		expect(download.emitter.destroyed).toBe(true)
 	})
 
-	it('aborts through the protocol while pending and stops sending once settled', async () => {
+	it('aborts through the protocol while pending and stops sending after settled', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Browser.cancelDownload')
 		const drivers = createRecorder<[(progress: BrowserDownloadProgress) => void]>()

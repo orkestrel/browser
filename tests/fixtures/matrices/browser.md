@@ -7,7 +7,7 @@ How does `Browser` transition across `idle`, `connectedAttached`, `connectedOwne
 - Each row matches the browser wrapper's observable lifecycle phase (`from`) and the incoming operation or loss `event`.
 - A pipe-separated `|` condition cell matches any listed scalar value.
 - `holds` rows describe implemented behavior verified against `'ruled'` and `'today'`.
-- `destroyed` is terminal: once entered through `destroy` or `close`, every subsequent operation keeps the wrapper in `destroyed`.
+- `destroyed` is terminal: after entered through `destroy` or `close`, every subsequent operation keeps the wrapper in `destroyed`.
 
 ## Axes
 
@@ -47,5 +47,5 @@ How does `Browser` transition across `idle`, `connectedAttached`, `connectedOwne
 | browser-23 | errorResumable                                                                                                                  | adopt \| ping                                   | errorResumable        | rejectedDisconnected | While errorResumable, adopt and ping reject because no connection is active.                         | holds |       |
 | browser-24 | errorResumable                                                                                                                  | disconnect \| transportLoss                     | errorResumable        | noOp                 | While errorResumable, disconnect and transportLoss remain errorResumable.                            | holds |       |
 | browser-25 | idle \| connectedAttached \| connectedOwned \| disconnectedResumable \| disconnectedDetached \| errorDetached \| errorResumable | destroy \| close                                | destroyed             | destroyed            | From any live phase, destroy or close tears down resources and enters terminal destroyed.            | holds |       |
-| browser-26 | destroyed                                                                                                                       | connectOk \| connectFail \| adopt \| ping       | destroyed             | rejectedClosed       | Once destroyed, connect, adopt, and ping reject with CLOSED.                                         | holds |       |
-| browser-27 | destroyed                                                                                                                       | disconnect \| transportLoss \| destroy \| close | destroyed             | noOp                 | Once destroyed, disconnect, transportLoss, destroy, and close remain destroyed no-ops.               | holds |       |
+| browser-26 | destroyed                                                                                                                       | connectOk \| connectFail \| adopt \| ping       | destroyed             | rejectedClosed       | While destroyed, connect, adopt, and ping reject with CLOSED.                                        | holds |       |
+| browser-27 | destroyed                                                                                                                       | disconnect \| transportLoss \| destroy \| close | destroyed             | noOp                 | While destroyed, disconnect, transportLoss, destroy, and close remain destroyed no-ops.              | holds |       |

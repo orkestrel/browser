@@ -155,7 +155,7 @@ describe('isBrowserPage', () => {
 		}
 	})
 
-	it('refuses primitives, revoked proxies, and hostile page accessors without throwing', () => {
+	it('refuses primitives, revoked proxies, and unexpected page accessors without throwing', () => {
 		const proxy = Proxy.revocable({}, {})
 		proxy.revoke()
 		expect(isBrowserPage(proxy.proxy)).toBe(false)
@@ -165,7 +165,7 @@ describe('isBrowserPage', () => {
 		expect(
 			isBrowserPage({
 				get trusted() {
-					throw new Error('hostile page')
+					throw new Error('unexpected page')
 				},
 			}),
 		).toBe(false)
@@ -184,7 +184,7 @@ describe('journey validators', () => {
 			)
 		}
 	})
-	it('recognizes binding coordinates and contains hostile context reads', () => {
+	it('recognizes binding coordinates and contains unexpected context reads', () => {
 		expect(
 			isBrowserJourneyValidationContext({ parameter: 'email', step: 's4', field: 'text' }),
 		).toBe(true)
@@ -199,7 +199,7 @@ describe('journey validators', () => {
 					{},
 					{
 						get: () => {
-							throw new Error('hostile context')
+							throw new Error('unexpected context')
 						},
 					},
 				),
@@ -219,7 +219,7 @@ describe('journey validators', () => {
 			error: { context: { parameter: 'email', step: 's4', field: 'text' } },
 		})
 	})
-	it('recognizes only declared secret type.text bindings and contains hostile reads', () => {
+	it('recognizes only declared secret type.text bindings and contains unexpected reads', () => {
 		const step = { action: 'type', arguments: { text: { parameter: 'password' } } }
 		const parameters = { password: { secret: true } }
 		expect(isBrowserSecretBinding(step, parameters)).toBe(true)
@@ -235,7 +235,7 @@ describe('journey validators', () => {
 			isBrowserSecretBinding(
 				new Proxy(step, {
 					get: () => {
-						throw new Error('hostile step')
+						throw new Error('unexpected step')
 					},
 				}),
 				parameters,
@@ -246,7 +246,7 @@ describe('journey validators', () => {
 				step,
 				new Proxy(parameters, {
 					get: () => {
-						throw new Error('hostile parameters')
+						throw new Error('unexpected parameters')
 					},
 				}),
 			),
@@ -413,22 +413,22 @@ describe('journey validators', () => {
 })
 
 describe('journey boundary validation', () => {
-	it('keeps leaf guards total for hostile getters', () => {
+	it('keeps leaf guards total for unexpected getters', () => {
 		const binding = Object.defineProperty({}, 'parameter', {
 			get: () => {
-				throw new Error('hostile')
+				throw new Error('unexpected')
 			},
 			enumerable: true,
 		})
 		const target = Object.defineProperty({}, 'role', {
 			get: () => {
-				throw new Error('hostile')
+				throw new Error('unexpected')
 			},
 			enumerable: true,
 		})
 		const tab = Object.defineProperty({}, 'url', {
 			get: () => {
-				throw new Error('hostile')
+				throw new Error('unexpected')
 			},
 			enumerable: true,
 		})

@@ -25,7 +25,7 @@ export class FileBrowserWriter implements BrowserWriterInterface {
 	 *
 	 * @param path - Destination file path
 	 * @param data - Captured bytes to persist
-	 * @returns A promise resolving once the bytes are on disk
+	 * @returns A promise resolving after the bytes are on disk
 	 */
 	async write(path: string, data: Uint8Array): Promise<void> {
 		await mkdir(dirname(path), { recursive: true })

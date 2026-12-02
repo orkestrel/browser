@@ -101,15 +101,15 @@ export const BROWSER_TRANSPORT_LOSS_DEFER_MS = 50
 
 /**
  * Names the machine-readable error-context cause for an owned browser process exiting,
- * `'process-exit'`.
+ * `'exit'`.
  */
-export const BROWSER_PROCESS_EXIT_CAUSE = 'process-exit'
+export const BROWSER_PROCESS_EXIT_CAUSE = 'exit'
 
 /**
  * Names the machine-readable error-context cause for a CDP transport disconnecting while its
- * browser remains alive, `'transport-loss'`.
+ * browser remains alive, `'disconnect'`.
  */
-export const BROWSER_TRANSPORT_LOSS_CAUSE = 'transport-loss'
+export const BROWSER_TRANSPORT_LOSS_CAUSE = 'disconnect'
 
 /**
  * Lists the environment variables checked, in order, for an explicit browser executable path

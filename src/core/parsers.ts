@@ -13,13 +13,13 @@ import type {
 	BrowserDownloadProgress,
 	BrowserDownloadStart,
 	BrowserPageError,
+	BrowserPhaseSpan,
 	BrowserRect,
 	BrowserRequest,
 	BrowserRequestFailure,
 	BrowserResponse,
 	BrowserSecurity,
-	BrowserTiming,
-	BrowserTimingRange,
+	BrowserTimeline,
 	BrowserWebSocketFrame,
 } from './types.js'
 import {
@@ -252,48 +252,48 @@ export function parseBrowserResponseRecord(
 		cached: value['fromDiskCache'] === true || value['fromPrefetchCache'] === true,
 		worker: value['fromServiceWorker'] === true,
 		timestamp,
-		timing: parseBrowserTiming(value['timing']),
+		timeline: parseBrowserTimeline(value['timing']),
 		security: parseBrowserSecurity(value['securityDetails']),
 	}
 }
 
 /**
- * Coerces Chromium response timing to a `BrowserTiming`, or `undefined`
+ * Coerces Chromium response timing to a `BrowserTimeline`, or `undefined`
  * off-shape.
  *
  * @param value - Unknown timing object
- * @returns Timing or undefined
+ * @returns Timeline or undefined
  */
-export function parseBrowserTiming(value: unknown): BrowserTiming | undefined {
+export function parseBrowserTimeline(value: unknown): BrowserTimeline | undefined {
 	if (!isRecord(value) || !isFiniteNumber(value['requestTime']) || value['requestTime'] < 0) {
 		return undefined
 	}
 	const receive = value['receiveHeadersEnd']
 	return {
 		request: value['requestTime'],
-		proxy: parseBrowserTimingRange(value, 'proxyStart', 'proxyEnd'),
-		dns: parseBrowserTimingRange(value, 'dnsStart', 'dnsEnd'),
-		connect: parseBrowserTimingRange(value, 'connectStart', 'connectEnd'),
-		ssl: parseBrowserTimingRange(value, 'sslStart', 'sslEnd'),
-		send: parseBrowserTimingRange(value, 'sendStart', 'sendEnd'),
+		proxy: parseBrowserPhaseSpan(value, 'proxyStart', 'proxyEnd'),
+		dns: parseBrowserPhaseSpan(value, 'dnsStart', 'dnsEnd'),
+		connect: parseBrowserPhaseSpan(value, 'connectStart', 'connectEnd'),
+		ssl: parseBrowserPhaseSpan(value, 'sslStart', 'sslEnd'),
+		send: parseBrowserPhaseSpan(value, 'sendStart', 'sendEnd'),
 		receive: isFiniteNumber(receive) && receive >= 0 ? receive : undefined,
 	}
 }
 
 /**
  * Coerces one named start/end pair of Chromium network timing to a
- * `BrowserTimingRange`, or `undefined` off-shape.
+ * `BrowserPhaseSpan`, or `undefined` off-shape.
  *
  * @param value - Unknown timing object
  * @param start - Start field
  * @param end - End field
- * @returns Timing range or undefined
+ * @returns Phase span or undefined
  */
-export function parseBrowserTimingRange(
+export function parseBrowserPhaseSpan(
 	value: unknown,
 	start: string,
 	end: string,
-): BrowserTimingRange | undefined {
+): BrowserPhaseSpan | undefined {
 	if (!isRecord(value)) return undefined
 	const startValue = value[start]
 	const endValue = value[end]

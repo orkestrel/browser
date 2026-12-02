@@ -190,11 +190,11 @@ export class CDPClient implements CDPClientInterface {
 	 * @remarks
 	 * Subscriptions registered through `subscribe()` are client-level
 	 * registrations, not connection-level state — they survive `close()`
-	 * (and a subsequent `reconnect()`/`connect()`) and keep firing once the
+	 * (and a subsequent `reconnect()`/`connect()`) and keep firing after the
 	 * transport is active again. Only pending requests are rejected here.
 	 * If `close()` is called while `connect()` is still awaiting
 	 * `transport.start()`, the in-flight connect is rejected and the
-	 * transport is closed deterministically once `start()` resolves.
+	 * transport is closed deterministically after `start()` resolves.
 	 */
 	async close(): Promise<void> {
 		await this.#closing.execute(() => this.#close())

@@ -1132,16 +1132,19 @@ export function buildBrowserHAREntry(
 			: (Object.entries(response.headers).find(
 					([name]) => name.toLowerCase() === 'location',
 				)?.[1] ?? '')
-	const timing = response?.timing
-	const dns = timing?.dns === undefined ? -1 : Math.max(0, timing.dns.end - timing.dns.start)
+	const timeline = response?.timeline
+	const dns = timeline?.dns === undefined ? -1 : Math.max(0, timeline.dns.end - timeline.dns.start)
 	const connect =
-		timing?.connect === undefined ? -1 : Math.max(0, timing.connect.end - timing.connect.start)
-	const send = timing?.send === undefined ? 0 : Math.max(0, timing.send.end - timing.send.start)
+		timeline?.connect === undefined
+			? -1
+			: Math.max(0, timeline.connect.end - timeline.connect.start)
+	const send =
+		timeline?.send === undefined ? 0 : Math.max(0, timeline.send.end - timeline.send.start)
 	const wait =
-		timing?.receive === undefined
+		timeline?.receive === undefined
 			? Math.max(0, duration)
-			: Math.max(0, timing.receive - (timing.send?.end ?? 0))
-	const ssl = timing?.ssl === undefined ? -1 : Math.max(0, timing.ssl.end - timing.ssl.start)
+			: Math.max(0, timeline.receive - (timeline.send?.end ?? 0))
+	const ssl = timeline?.ssl === undefined ? -1 : Math.max(0, timeline.ssl.end - timeline.ssl.start)
 	const text = body === undefined ? undefined : encodeBase64(body)
 	const size = body?.byteLength ?? (response === undefined ? 0 : -1)
 

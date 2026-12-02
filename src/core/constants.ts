@@ -99,7 +99,7 @@ export const BROWSER_DEFAULT_TIMEOUT_MS = 30_000
  * This counts UTF-16 string length (`String#length`), not transport bytes —
  * the actual CDP frame is UTF-8 encoded (up to 3 bytes/char for common
  * multibyte content) and carries additional JSON/CDP framing overhead on top
- * of the raw content. A `Runtime.evaluate` result above this size, once
+ * of the raw content. A `Runtime.evaluate` result above this size, when
  * framed as a CDP JSON response, overflows the native WebSocket inbound frame
  * limit and closes the whole CDP connection — a page-level failure with no
  * clean error. The limit is set well under the observed ~3-4MB transport
@@ -192,7 +192,7 @@ export const BROWSER_MOUSE_BUTTON_MASKS: Readonly<Record<BrowserMouseButton, num
  */
 export const BROWSER_HAR_CREATOR = Object.freeze({
 	name: '@orkestrel/browser',
-	version: '0.0.37',
+	version: '0.0.38',
 })
 
 /** Names the attribute that tags temporary screenshot styles and masks. */

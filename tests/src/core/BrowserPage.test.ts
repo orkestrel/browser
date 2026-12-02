@@ -599,7 +599,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			transport.onSend('Page.navigate', (message) => {
 				// Fire the load event first, then reply to the navigate request —
-				// exercises the pre-subscription guarantee (subscribe before send).
+				// exercises the pre-subscription contract (subscribe before send).
 				transport.event('Page.loadEventFired', {}, message.sessionId)
 				transport.reply(message.id, {})
 			})

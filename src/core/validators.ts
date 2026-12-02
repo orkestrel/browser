@@ -89,7 +89,7 @@ export function isBrowserAction(value: unknown): value is BrowserAction {
  *
  * @remarks
  * Reads structural members, including inherited accessors, without invoking page operations.
- * A trusted view alone is insufficient. Hostile getters and revoked proxies return false.
+ * A trusted view alone is insufficient. Untrusted getters and revoked proxies return false.
  *
  * @param value - The candidate page or view
  * @returns True if the value exposes the page's protocol and toolset capabilities; false otherwise

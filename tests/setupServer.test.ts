@@ -790,7 +790,7 @@ describe('createCDPTestServer', () => {
 		await server.close()
 	})
 
-	it('never answers the version endpoint while hanging and answers again once it stops', async () => {
+	it('never answers the version endpoint while hanging and answers again after it stops', async () => {
 		const server = await createCDPTestServer()
 		server.hang(true)
 

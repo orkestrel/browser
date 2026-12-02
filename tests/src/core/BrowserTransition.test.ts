@@ -30,7 +30,7 @@ describe('BrowserTransition', () => {
 		expect(transition.pending).toBeUndefined()
 	})
 
-	it('releases the field for a later transition once the first settles', async () => {
+	it('releases the field for a later transition after the first settles', async () => {
 		const transition = new BrowserTransition()
 		const started: string[] = []
 
