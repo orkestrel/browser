@@ -642,7 +642,7 @@ export class BrowserToolset implements BrowserToolsetInterface {
 		if (name !== 'type' || args['secret'] !== true) context.signal.throwIfAborted()
 		const invocation = { ...context }
 		this.#invocations.set(invocation, { handler, clause })
-		const performed = await this.execute({ id: '', name, arguments: args }, invocation)
+		const performed = await this.execute({ id: name, name, arguments: args }, invocation)
 		if (!performed.result.success)
 			throw performed.fault ?? new BrowserError('PROTOCOL', performed.result.error)
 		return performed.result.value
