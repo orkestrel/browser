@@ -64,8 +64,8 @@ import {
 	BROWSER_CODEGEN_SOURCE,
 	BrowserError,
 	BrowserToolset,
-	MemoryBrowserJourneyStore,
-	MemoryBrowserRunStore,
+	InMemoryBrowserJourneyStore,
+	InMemoryBrowserRunStore,
 	compileSubmitObserverExpression,
 	compileReadFunction,
 	compileSubmitReadExpression,
@@ -4977,7 +4977,7 @@ export const BROWSER_SECRET_SELECT_HTML =
 	'<select aria-label="Access level"><option value="public">Public</option></select>'
 
 /** Records every run sent to the real memory store, including writes before the final result. */
-export class RecordingBrowserRunStore extends MemoryBrowserRunStore {
+export class RecordingBrowserRunStore extends InMemoryBrowserRunStore {
 	readonly writes = createRecorder<readonly [BrowserRun]>()
 
 	override async set(run: BrowserRun, options?: BrowserStoreOptions): Promise<void> {
@@ -6866,7 +6866,7 @@ export async function collectToolAdmissionCases(): Promise<readonly MatrixCase[]
 		const view = createBrowserViewDouble()
 		const toolset = createBrowserToolset(view, {
 			tools: manager,
-			...(journeys ? { journeys: { store: new MemoryBrowserJourneyStore() } } : {}),
+			...(journeys ? { journeys: { store: new InMemoryBrowserJourneyStore() } } : {}),
 			source,
 		})
 		const skips = createRecorder<[name: string, reason: string]>()

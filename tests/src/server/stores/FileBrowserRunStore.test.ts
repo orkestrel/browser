@@ -11,7 +11,7 @@ import {
 import { lstat, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { requireValue } from '@orkestrel/test'
-import { createBrowserToolset, createMemoryBrowserJourneyStore } from '@src/core'
+import { createBrowserToolset, createInMemoryBrowserJourneyStore } from '@src/core'
 import { createBrowser, FileBrowserRunStore } from '@src/server'
 import { requireSystemBrowser, SERVICE_BROWSER_ARGS } from '../../../setupServices.js'
 import { BROWSER_RUN_FIXTURE } from '../../../setup.js'
@@ -147,7 +147,7 @@ describe('FileBrowserRunStore suite', () => {
 				const page = await requireValue(browser.context()).create()
 				const toolset = createBrowserToolset(page, {
 					journeys: {
-						store: createMemoryBrowserJourneyStore(),
+						store: createInMemoryBrowserJourneyStore(),
 						runs: new FileBrowserRunStore({ root: scratch.path }),
 						readonly: true,
 					},

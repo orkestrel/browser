@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { MemoryBrowserRunStore } from '@src/core'
-import { BROWSER_RUN_STORE_CASES } from '../../../setup.js'
+import { InMemoryBrowserJourneyStore } from '@src/core'
+import { BROWSER_JOURNEY_STORE_CASES } from '../../../setup.js'
 
-describe('MemoryBrowserRunStore', () => {
-	it.for(BROWSER_RUN_STORE_CASES)('runs $title', async (entry, context) => {
-		for await (const received of entry.run(() => new MemoryBrowserRunStore())) {
+describe('InMemoryBrowserJourneyStore', () => {
+	it.for(BROWSER_JOURNEY_STORE_CASES)('runs $title', async (entry, context) => {
+		for await (const received of entry.run(() => new InMemoryBrowserJourneyStore())) {
 			for (const observation of [received].filter((value) => value.comparison === 'identity')) {
 				expect(observation.actual).toBe(observation.expected)
 			}
@@ -77,15 +77,5 @@ describe('MemoryBrowserRunStore', () => {
 				received.comparison === 'skip' ? received.expected : undefined,
 			)
 		}
-	})
-
-	it('opens no capture directory', async () => {
-		expect(await new MemoryBrowserRunStore().create('add-kettle')).not.toHaveProperty('directory')
-	})
-
-	it('resolves capture without a name for an opened memory slot', async () => {
-		const store = new MemoryBrowserRunStore()
-		const slot = await store.create('add-kettle')
-		await expect(store.capture(slot, 's1.png', new Uint8Array([137, 80]))).resolves.toBeUndefined()
 	})
 })

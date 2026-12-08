@@ -18,10 +18,10 @@ import {
 /**
  * Keeps owned journey snapshots and revision counters across deletion.
  * @example
- * const store = new MemoryBrowserJourneyStore()
+ * const store = new InMemoryBrowserJourneyStore()
  * await store.set(journey)
  */
-export class MemoryBrowserJourneyStore implements BrowserJourneyStoreInterface {
+export class InMemoryBrowserJourneyStore implements BrowserJourneyStoreInterface {
 	readonly #journeys = new Map<string, BrowserJourneyRevision>()
 	readonly #revisions = new Map<string, number>()
 

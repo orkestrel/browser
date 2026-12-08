@@ -32,7 +32,7 @@ import {
 	createBrowserReplay,
 	createBrowserToolset,
 	createCDPClient,
-	createMemoryBrowserJourneyStore,
+	createInMemoryBrowserJourneyStore,
 	renderBrowserRun,
 } from '@src/core'
 import {
@@ -171,7 +171,7 @@ describe('journey semantic replay', () => {
 	it('budgets journey listings and consumes host notes before rendering', async () => {
 		await toolset.required.destroy()
 		const note = new BrowserFixtureValue('')
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set({
 			...createBrowserJourneyFixture([{ action: 'wait', arguments: { text: 'Ready' } }]),
 			description: 'Material '.repeat(1000),
@@ -201,7 +201,7 @@ describe('journey semantic replay', () => {
 	it('bounds the complete saved journey and exposes an exact line continuation', async () => {
 		await toolset.required.destroy()
 		toolset.value = createBrowserToolset(page.required, {
-			journeys: { store: createMemoryBrowserJourneyStore() },
+			journeys: { store: createInMemoryBrowserJourneyStore() },
 		})
 		await toolset.required.start()
 		await page.required.evaluate('document.body.innerHTML = "<button>Keep</button>"')
@@ -822,7 +822,7 @@ describe('journey replay coordination, preparation, tools, and secrecy', () => {
 
 	describe('claim 7: a wait that times out stops the run', () => {
 		it('records an exit check, replays it, and stops when dismissal leaves the toast', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			const recordingPage = await context.required.create({ url: fixtures.required.url('/form') })
 			pages.push(recordingPage)
 			const recording = createBrowserToolset(recordingPage, { journeys: { store } })
@@ -1007,15 +1007,15 @@ describe('journey replay coordination, preparation, tools, and secrecy', () => {
 			await requireDocumentToolset(page)
 			await page.evaluate(BROWSER_JOURNEY_EVENT_COUNTER)
 			const refused = await page.evaluate(
-				`import('/dist/src/core/index.js').then(async ({ createBrowserReplay, createMemoryBrowserRunStore }) => {
-					const runs = createMemoryBrowserRunStore()
+				`import('/dist/src/core/index.js').then(async ({ createBrowserReplay, createInMemoryBrowserRunStore }) => {
+					const runs = createInMemoryBrowserRunStore()
 					const refusal = await createBrowserReplay(documentToolset, { journey: ${JSON.stringify(BROWSER_JOURNEY_PRESS_JOURNEY)} }, { runs }).execute().then(() => undefined, (error) => ({ code: error.code, message: error.message }))
 					return { refusal, events: document.body.dataset.events, stored: (await runs.list('wrap-press')).entries.length }
 				})`,
 			)
 			const live = await page.evaluate(
-				`import('/dist/src/core/index.js').then(async ({ createBrowserReplay, createMemoryBrowserRunStore }) => {
-					const runs = createMemoryBrowserRunStore()
+				`import('/dist/src/core/index.js').then(async ({ createBrowserReplay, createInMemoryBrowserRunStore }) => {
+					const runs = createInMemoryBrowserRunStore()
 					const run = await createBrowserReplay(documentToolset, { journey: ${JSON.stringify(BROWSER_JOURNEY_PREFIX_JOURNEY)} }, { runs }).execute()
 					return {
 						outcome: run.outcome,

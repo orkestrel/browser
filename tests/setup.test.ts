@@ -119,7 +119,7 @@ import { Emitter } from '@orkestrel/emitter'
 import { createTool } from '@orkestrel/tool'
 import type { CDPTransportEventMap } from '@src/core'
 import {
-	MemoryBrowserJourneyStore,
+	InMemoryBrowserJourneyStore,
 	compileHitFunction,
 	compileSubmitObserverExpression,
 	compileSubmitReadExpression,
@@ -1667,7 +1667,7 @@ describe('remaining setup helpers and matrix builders', () => {
 	})
 
 	it('constructs concurrent and failing journey store wrappers', async () => {
-		const base = new MemoryBrowserJourneyStore()
+		const base = new InMemoryBrowserJourneyStore()
 		const concurrent = new BrowserFixtureValue(false)
 		const wrapped = createBrowserConcurrentJourneyStore(base, base, concurrent)
 		const sample = createBrowserJourneyServiceJourney(
@@ -1816,7 +1816,7 @@ describe('remaining setup helpers and matrix builders', () => {
 			await fixture.client.close()
 		}
 
-		const memory = new MemoryBrowserJourneyStore()
+		const memory = new InMemoryBrowserJourneyStore()
 		const calls = createRecorder<[string]>()
 		const observed = createBrowserObservedJourneyStore(memory, calls)
 		const sample = createBrowserJourneyServiceJourney(

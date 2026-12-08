@@ -35,8 +35,8 @@ import {
 	BrowserContext,
 	BrowserToolset,
 	createBrowserToolset,
-	createMemoryBrowserJourneyStore,
-	createMemoryBrowserRunStore,
+	createInMemoryBrowserJourneyStore,
+	createInMemoryBrowserRunStore,
 	BrowserError,
 	isBrowserError,
 	isBrowserStepError,
@@ -3782,7 +3782,7 @@ describe('BrowserToolset', () => {
 			const tools = createToolManager()
 			const removed = createRecorder<readonly [ToolInterface]>()
 			tools.emitter.on('remove', removed.handler)
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			const toolset = new BrowserToolset(createBrowserViewDouble(), {
 				tools,
 				source,
@@ -3817,7 +3817,7 @@ describe('BrowserToolset', () => {
 				() =>
 					new BrowserToolset(createBrowserViewDouble(), {
 						tools,
-						journeys: { store: createMemoryBrowserJourneyStore() },
+						journeys: { store: createInMemoryBrowserJourneyStore() },
 					}),
 			)
 			expect(isBrowserError(refusal) && refusal.code).toBe('TOOLSET_RESERVED')
@@ -3830,8 +3830,8 @@ describe('BrowserToolset', () => {
 			const fixture = await createBrowserElementFixture({
 				insert: (message) => withheld.push(message),
 			})
-			const store = createMemoryBrowserJourneyStore()
-			const runs = createMemoryBrowserRunStore()
+			const store = createInMemoryBrowserJourneyStore()
+			const runs = createInMemoryBrowserRunStore()
 			await store.set(
 				createBrowserJourneyFixture([
 					{

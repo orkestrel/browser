@@ -3,7 +3,7 @@ import { renderBrowserLine } from '@src/core'
 import { describe, expect, it } from 'vitest'
 import {
 	BROWSER_JOURNEY_TOOL_NAMES,
-	createMemoryBrowserJourneyStore,
+	createInMemoryBrowserJourneyStore,
 	createBrowserToolset,
 	isBrowserError,
 } from '@src/core'
@@ -289,7 +289,7 @@ describe('createBrowserToolset over a document', () => {
 		const probe = await createProbeElements()
 		const clicks = createRecorder<[boolean]>()
 		probe.save.addEventListener('click', (event) => clicks.handler(event.isTrusted))
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const toolsetView = createBrowserDOMView({ document: probe.document })
 		const toolset = createBrowserToolset(toolsetView, { journeys: { store } })
 		// The core toolset suite pins the journey vocabulary's members and order.

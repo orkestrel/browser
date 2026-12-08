@@ -17,7 +17,7 @@ import {
 	BrowserContext,
 	BrowserReplay,
 	BrowserToolset,
-	MemoryBrowserRunStore,
+	InMemoryBrowserRunStore,
 	createBrowserToolset,
 	renderBrowserRun,
 	validateBrowserRun,
@@ -55,7 +55,7 @@ describe('BrowserReplay', () => {
 				}),
 		})
 		const toolset = createBrowserToolset(fixture.page)
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const journey = {
 			...createBrowserJourneyFixture([
 				{ action: 'click', arguments: {}, target: { role: 'link', name: 'Home' } },
@@ -108,7 +108,7 @@ describe('BrowserReplay', () => {
 				fixture.transport.reply(message.id, { result: { value: fixture.page.url } }),
 		})
 		const toolset = createBrowserToolset(fixture.page)
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const journey = {
 			...createBrowserJourneyFixture([
 				{ action: 'click', arguments: {}, target: { role: 'link', name: 'Home' } },
@@ -132,7 +132,7 @@ describe('BrowserReplay', () => {
 	it('`journey.start` stops before s1 on a failed load and persists the navigation failure', async () => {
 		const fixture = await createBrowserElementFixture()
 		const toolset = createBrowserToolset(fixture.page)
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const journey = { ...createBrowserJourneyFixture(), start: 'https://example.test/unreachable' }
 		try {
 			await toolset.start()
@@ -242,7 +242,7 @@ describe('BrowserReplay', () => {
 			[{ action: 'wait', arguments: { text: { parameter: 'password' } } }],
 			{ parameters: { password: { secret: true } } },
 		)
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		try {
 			await expect(
 				new BrowserReplay(toolset, { journey }, { runs, inputs: { password: 'Ready' } }).execute(),
@@ -265,7 +265,7 @@ describe('BrowserReplay', () => {
 		await toolset.start()
 		const journey = createBrowserJourneyFixture()
 		Reflect.set(journey, 'format', 9)
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		try {
 			await expect(
 				new BrowserReplay(toolset, { journey }, { runs }).execute(),
@@ -287,7 +287,7 @@ describe('BrowserReplay', () => {
 		const holds = createRecorder<readonly [string]>()
 		toolset.emitter.on('hold', holds.handler)
 		await toolset.start()
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const journey = createBrowserJourneyFixture(
 			[{ action: 'wait', arguments: { text: { parameter: 'status' } } }],
 			{ parameters: { status: {} } },
@@ -399,7 +399,7 @@ describe('BrowserReplay', () => {
 			[{ action: 'wait', arguments: { text: { parameter: 'status' } } }],
 			{ parameters: { status: { default: 'Default' } } },
 		)
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const emitted: BrowserRunStep[] = []
 		try {
 			const run = await new BrowserReplay(
@@ -621,7 +621,7 @@ describe('BrowserReplay', () => {
 			released: (message) => withheld.push(message),
 		})
 		const toolset = createBrowserToolset(fixture.page)
-		const memory = new MemoryBrowserRunStore()
+		const memory = new InMemoryBrowserRunStore()
 		const captures = createRecorder<readonly [string]>()
 		const screenshots = createRecorder<readonly [boolean]>()
 		const dialog = new BrowserFixtureValue(false)
@@ -809,7 +809,7 @@ describe('BrowserReplay', () => {
 		toolset.emitter.on('release', release.handler)
 		await toolset.start()
 		const controller = new AbortController()
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const journey = createBrowserJourneyFixture([
 			{ action: 'type', arguments: { text: 'Harbor' }, target: { role: 'textbox', name: 'Email' } },
 			{ action: 'press', arguments: { key: 'Escape' } },
@@ -840,7 +840,7 @@ describe('BrowserReplay', () => {
 	it('reports a run write failure in fault after releasing the hold', async () => {
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		await toolset.start()
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const saved = createRecorder<readonly [BrowserRun, boolean]>()
 		const releases = createRecorder<readonly [string]>()
 		toolset.emitter.on('release', releases.handler)
@@ -916,7 +916,7 @@ describe('BrowserReplay', () => {
 	it('bounds a run write even when the store ignores its signal', async () => {
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		await toolset.start()
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const pending = Promise.withResolvers<void>()
 		const signal = new BrowserFixtureValue<AbortSignal | undefined>(undefined)
 		try {
@@ -956,7 +956,7 @@ describe('BrowserReplay', () => {
 		const toolset = createBrowserToolset(fixture.page)
 		await toolset.start()
 		replyOk(fixture.transport, 'Page.captureScreenshot', { data: PNG_BASE64 })
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const slot = { ...(await runs.create('check-ready')), directory: '/opened-run' }
 		const signal = new AbortController().signal
 		try {
@@ -1006,7 +1006,7 @@ describe('BrowserReplay', () => {
 			expect(
 				fixture.transport.sent.filter((message) => message.method === 'Page.captureScreenshot'),
 			).toEqual([])
-			const runs = new MemoryBrowserRunStore()
+			const runs = new InMemoryBrowserRunStore()
 			const stored = await new BrowserReplay(toolset, { journey }, { runs }).execute()
 			expect(stored.outcome).toBe('complete')
 			expect(stored.fault).toBeUndefined()
@@ -1024,7 +1024,7 @@ describe('BrowserReplay', () => {
 	it('omits captures for an untrusted view even when a store supplies a directory', async () => {
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		await toolset.start()
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const captures = createRecorder<readonly [BrowserRunSlot, string, Uint8Array]>()
 		try {
 			const run = await new BrowserReplay(
@@ -1061,7 +1061,7 @@ describe('BrowserReplay', () => {
 		const emitter = new Emitter<BrowserViewEventMap>()
 		const screenshots = createRecorder<readonly [BrowserScreenshotOptions | undefined]>()
 		const captures = createRecorder<readonly [string, Uint8Array]>()
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const toolset = new BrowserToolset({
 			url: base.url,
 			trusted: true,
@@ -1124,7 +1124,7 @@ describe('BrowserReplay', () => {
 		const emitter = new Emitter<BrowserViewEventMap>()
 		const screenshots = createRecorder<readonly [BrowserScreenshotOptions | undefined]>()
 		const listeners = createRecorder<readonly [number]>()
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const toolset = new BrowserToolset({
 			url: base.url,
 			trusted: false,
@@ -1158,7 +1158,7 @@ describe('BrowserReplay', () => {
 	it('completes a trusted run with empty output and no capture when the view omits the capability', async () => {
 		const base = createBrowserViewDouble()
 		const captures = createRecorder<readonly [string]>()
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const toolset = new BrowserToolset({
 			url: base.url,
 			trusted: true,
@@ -1201,7 +1201,7 @@ describe('BrowserReplay', () => {
 		const toolset = createBrowserToolset(fixture.page)
 		await toolset.start()
 		replyOk(fixture.transport, 'Page.captureScreenshot', { data: PNG_BASE64 })
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		const emitted = createRecorder<readonly [BrowserRunStep]>()
 		try {
 			const run = await new BrowserReplay(
@@ -1291,7 +1291,7 @@ describe('BrowserReplay', () => {
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		await toolset.start()
 		await toolset.destroy()
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		await expect(
 			new BrowserReplay(toolset, { journey: createBrowserJourneyFixture() }, { runs }).execute(),
 		).rejects.toThrow('session ended')
@@ -1312,7 +1312,7 @@ describe('BrowserReplay', () => {
 			],
 			{ parameters: { password: { secret: true } } },
 		)
-		const runs = new MemoryBrowserRunStore()
+		const runs = new InMemoryBrowserRunStore()
 		try {
 			const run = await new BrowserReplay(
 				toolset,

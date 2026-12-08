@@ -20,8 +20,8 @@ import type {
 } from './types.js'
 import { BrowserRecorder } from './recorders/BrowserRecorder.js'
 import { BrowserReplay } from './BrowserReplay.js'
-import { MemoryBrowserJourneyStore } from './stores/MemoryBrowserJourneyStore.js'
-import { MemoryBrowserRunStore } from './stores/MemoryBrowserRunStore.js'
+import { InMemoryBrowserJourneyStore } from './stores/InMemoryBrowserJourneyStore.js'
+import { InMemoryBrowserRunStore } from './stores/InMemoryBrowserRunStore.js'
 import { BrowserContent } from './BrowserContent.js'
 import { BrowserSnapshot } from './BrowserSnapshot.js'
 import { BrowserToolset } from './BrowserToolset.js'
@@ -221,20 +221,20 @@ export function createBrowserReplay(
  * Creates an in-memory journey store with persistent revision counters.
  * @returns The store
  * @example
- * const store = createMemoryBrowserJourneyStore()
+ * const store = createInMemoryBrowserJourneyStore()
  * await store.set(journey)
  */
-export function createMemoryBrowserJourneyStore(): BrowserJourneyStoreInterface {
-	return new MemoryBrowserJourneyStore()
+export function createInMemoryBrowserJourneyStore(): BrowserJourneyStoreInterface {
+	return new InMemoryBrowserJourneyStore()
 }
 
 /**
  * Creates an in-memory run store without capture directories.
  * @returns The store
  * @example
- * const runs = createMemoryBrowserRunStore()
+ * const runs = createInMemoryBrowserRunStore()
  * await runs.set(run)
  */
-export function createMemoryBrowserRunStore(): BrowserRunStoreInterface {
-	return new MemoryBrowserRunStore()
+export function createInMemoryBrowserRunStore(): BrowserRunStoreInterface {
+	return new InMemoryBrowserRunStore()
 }

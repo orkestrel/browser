@@ -11,12 +11,12 @@ import type { CDPTestTransportInterface } from '../../setup.js'
 import {
 	BrowserRecorder,
 	BrowserReplay,
-	MemoryBrowserJourneyStore,
-	MemoryBrowserRunStore,
+	InMemoryBrowserJourneyStore,
+	InMemoryBrowserRunStore,
 	createBrowserRecorder,
 	createBrowserReplay,
-	createMemoryBrowserJourneyStore,
-	createMemoryBrowserRunStore,
+	createInMemoryBrowserJourneyStore,
+	createInMemoryBrowserRunStore,
 	BrowserToolset,
 	createBrowserToolset,
 	createBrowserContext,
@@ -189,12 +189,12 @@ describe('journey factories', () => {
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		await toolset.start()
 		const recorder = createBrowserRecorder(toolset)
-		const store = createMemoryBrowserJourneyStore()
-		const runs = createMemoryBrowserRunStore()
+		const store = createInMemoryBrowserJourneyStore()
+		const runs = createInMemoryBrowserRunStore()
 		try {
 			expect(recorder).toBeInstanceOf(BrowserRecorder)
-			expect(store).toBeInstanceOf(MemoryBrowserJourneyStore)
-			expect(runs).toBeInstanceOf(MemoryBrowserRunStore)
+			expect(store).toBeInstanceOf(InMemoryBrowserJourneyStore)
+			expect(runs).toBeInstanceOf(InMemoryBrowserRunStore)
 			await recorder.start()
 			const journey = createBrowserJourneyFixture(
 				[{ action: 'wait', arguments: { text: { parameter: 'status' } } }],

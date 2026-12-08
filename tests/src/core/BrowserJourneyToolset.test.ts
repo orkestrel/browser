@@ -18,9 +18,9 @@ import {
 	BrowserError,
 	BrowserReplay,
 	BrowserToolset,
-	MemoryBrowserRunStore,
+	InMemoryBrowserRunStore,
 	createBrowserToolset,
-	createMemoryBrowserJourneyStore,
+	createInMemoryBrowserJourneyStore,
 } from '@src/core'
 import {
 	BrowserFixtureValue,
@@ -52,7 +52,7 @@ import {
 describe('BrowserJourneyToolset', () => {
 	it.each(BROWSER_JOURNEY_REFUSALS)('keeps the $name parser refusal', async (refusal) => {
 		const toolset = createBrowserToolset(createBrowserViewDouble(), {
-			journeys: { store: createMemoryBrowserJourneyStore() },
+			journeys: { store: createInMemoryBrowserJourneyStore() },
 		})
 		try {
 			await toolset.start()
@@ -79,7 +79,7 @@ describe('BrowserJourneyToolset', () => {
 					),
 				),
 		})
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(
 			createBrowserJourneyFixture([
 				{ action: 'click', arguments: {}, target: { role: 'link', name: 'Checkout' } },
@@ -132,7 +132,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('keeps the recording through empty save and repeated record calls', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
 		await toolset.start()
@@ -176,7 +176,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	it('refuses edit without journey when none is saved', async () => {
 		const toolset = new BrowserToolset(createBrowserViewDouble(), {
-			journeys: { store: createMemoryBrowserJourneyStore() },
+			journeys: { store: createInMemoryBrowserJourneyStore() },
 		})
 		await toolset.start()
 		try {
@@ -192,7 +192,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('edits the only saved journey when edit omits journey', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(createBrowserJourneyFixture())
 		const toolset = new BrowserToolset(createBrowserViewDouble(), { journeys: { store } })
 		await toolset.start()
@@ -225,7 +225,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('refuses edit without journey naming both saved journeys', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		for (const name of ['first-flow', 'last-flow'])
 			await store.set({ ...createBrowserJourneyFixture(), name })
 		const toolset = new BrowserToolset(createBrowserViewDouble(), { journeys: { store } })
@@ -249,7 +249,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('defaults journeys to line 1 and parses decimal coordinates', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(
 			createBrowserJourneyFixture(
 				Array.from({ length: 8 }, () => ({ action: 'wait', arguments: { text: 'Ready' } })),
@@ -281,7 +281,7 @@ describe('BrowserJourneyToolset', () => {
 			evaluation: (message) =>
 				fixture.transport.reply(message.id, { result: { value: fixture.page.url } }),
 		})
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const toolset = createBrowserToolset(fixture.page, { journeys: { store } })
 		try {
 			await toolset.start()
@@ -337,7 +337,7 @@ describe('BrowserJourneyToolset', () => {
 			{ readonly journey: BrowserJourney; readonly redacted: string }
 		>()
 		for (const url of ['about:blank', 'about:srcdoc', secret]) {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			const toolset = createBrowserToolset(createBrowserViewDouble({ url }), {
 				journeys: { store },
 			})
@@ -375,7 +375,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	// Audit repair 11
 	it('shares singular, capped matches and ranged misses between listing search and read', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(createBrowserJourneyFixture([{ action: 'wait', arguments: { text: 'Ready' } }]))
 		const toolset = new BrowserToolset(createBrowserViewDouble(), { journeys: { store } })
 		try {
@@ -401,7 +401,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	it('`capture` refuses an untrusted view with a coded error', async () => {
 		const toolset = new BrowserToolset(createBrowserViewDouble(), {
-			journeys: { store: createMemoryBrowserJourneyStore(), runs: new MemoryBrowserRunStore() },
+			journeys: { store: createInMemoryBrowserJourneyStore(), runs: new InMemoryBrowserRunStore() },
 		})
 		try {
 			await expect(
@@ -417,10 +417,10 @@ describe('BrowserJourneyToolset', () => {
 	it('`capture` requires a boolean and refuses stores without standalone storage before requesting a screenshot', async () => {
 		const fixture = await createBrowserElementFixture()
 		try {
-			for (const runs of [undefined, new MemoryBrowserRunStore()]) {
+			for (const runs of [undefined, new InMemoryBrowserRunStore()]) {
 				const toolset = createBrowserToolset(fixture.page, {
 					journeys: {
-						store: createMemoryBrowserJourneyStore(),
+						store: createInMemoryBrowserJourneyStore(),
 						...(runs === undefined ? {} : { runs }),
 					},
 				})
@@ -458,7 +458,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('adds and lists an absent wait and refuses malformed absence', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(createBrowserJourneyFixture())
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
@@ -497,7 +497,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('searches numbered journey lines and respects the requested start', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(
 			createBrowserJourneyFixture(undefined, { name: 'alpha', description: 'Ordinary route' }),
 		)
@@ -533,8 +533,8 @@ describe('BrowserJourneyToolset', () => {
 
 	// l2a
 	it('refuses forget on read-only journeys before touching the saved journey or runs', async () => {
-		const store = createMemoryBrowserJourneyStore()
-		const runs = new MemoryBrowserRunStore()
+		const store = createInMemoryBrowserJourneyStore()
+		const runs = new InMemoryBrowserRunStore()
 		const saved = await store.set(BROWSER_JOURNEY_FIXTURE)
 		const slot = await runs.create(saved.journey.name)
 		await runs.set({ ...BROWSER_RUN_FIXTURE, id: slot.id })
@@ -564,8 +564,8 @@ describe('BrowserJourneyToolset', () => {
 	})
 	// l2b
 	it('removes every run on forget and preserves other journeys', async () => {
-		const store = createMemoryBrowserJourneyStore()
-		const runs = new MemoryBrowserRunStore()
+		const store = createInMemoryBrowserJourneyStore()
+		const runs = new InMemoryBrowserRunStore()
 		await store.set(BROWSER_JOURNEY_FIXTURE)
 		const sibling = await store.set(createBrowserJourneyFixture())
 		const first = await runs.create('add-kettle')
@@ -598,7 +598,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	// l2c
 	it('succeeds on record after forget and continues the revision counter on save', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(createBrowserJourneyFixture())
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
@@ -636,7 +636,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('`forget` refuses missing and recording names with coded errors and rendered sentences', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
 		await toolset.start()
@@ -680,7 +680,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('`forget` refuses while a replay holds the toolset', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const saved = await store.set(
 			createBrowserJourneyFixture([{ action: 'checkout', arguments: { search: 'cart' } }]),
 		)
@@ -722,7 +722,7 @@ describe('BrowserJourneyToolset', () => {
 	it('advertises edits as an array with an item schema or a JSON string', async () => {
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, {
-			store: createMemoryBrowserJourneyStore(),
+			store: createInMemoryBrowserJourneyStore(),
 		})
 		try {
 			const parameters = requireValue(toolset.tools.tool('edit')?.parameters)
@@ -781,7 +781,7 @@ describe('BrowserJourneyToolset', () => {
 	it.each(BROWSER_JOURNEY_EDIT_SHAPES)(
 		'names the malformed edit field for %j',
 		async (edit, reason) => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(createBrowserJourneyFixture())
 			const toolset = new BrowserToolset(createBrowserViewDouble())
 			const journeys = new BrowserJourneyToolset(toolset, { store })
@@ -805,7 +805,7 @@ describe('BrowserJourneyToolset', () => {
 	)
 	// k1a
 	it('refuses an empty save, keeps recording, and directs calls after saving', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
 		await toolset.start()
@@ -855,7 +855,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	// k1b
 	it('omits a timed-out wait so the saved journey replays', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const { toolset, pending } = createBrowserPendingToolsetFixture({
 			waited: false,
 			url: 'about:blank',
@@ -908,7 +908,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	// k1c
 	it('parses a JSON edits string and names a JSON parse error', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(createBrowserJourneyFixture())
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
@@ -940,7 +940,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	// h2c
 	it('renders structured faults without scraping the reason and deduplicates names', async () => {
-		const memory = createMemoryBrowserJourneyStore()
+		const memory = createInMemoryBrowserJourneyStore()
 		const store = createBrowserFaultJourneyStore(memory)
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
@@ -963,7 +963,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('releases a refused recording reservation before another name starts', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(createBrowserJourneyFixture())
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
@@ -984,7 +984,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('releases an aborted recording reservation without leaving subscriptions', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
 		await toolset.start()
@@ -1010,7 +1010,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	// h2a
 	it('reserves concurrent records and retains the first recorder', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
 		await toolset.start()
@@ -1049,7 +1049,7 @@ describe('BrowserJourneyToolset', () => {
 	it('refuses record under a foreign hold with the busy sentence', async () => {
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, {
-			store: createMemoryBrowserJourneyStore(),
+			store: createInMemoryBrowserJourneyStore(),
 		})
 		await toolset.start()
 		const hold = await toolset.hold('foreign-journey')
@@ -1072,7 +1072,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	// h2b
 	it('inherits the owner cap when constructed directly', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(createBrowserJourneyFixture())
 		const toolset = new BrowserToolset(createBrowserViewDouble(), { limit: 10 })
 		const journeys = new BrowserJourneyToolset(toolset, { store })
@@ -1094,7 +1094,7 @@ describe('BrowserJourneyToolset', () => {
 		}
 	})
 	it('inherits the toolset cap and accepts a journey-specific override', async () => {
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(createBrowserJourneyFixture())
 		const inherited = new BrowserToolset(createBrowserViewDouble(), {
 			limit: 10,
@@ -1142,7 +1142,7 @@ describe('BrowserJourneyToolset', () => {
 			expect(
 				() =>
 					new BrowserJourneyToolset(toolset, {
-						store: createMemoryBrowserJourneyStore(),
+						store: createInMemoryBrowserJourneyStore(),
 						limit: 0,
 					}),
 			).toThrow(
@@ -1157,7 +1157,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 	it('refuses record while a blocked replay holds the toolset', async () => {
 		const { toolset, pending, invoked } = createBrowserPendingToolsetFixture()
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(
 			createBrowserJourneyFixture([{ action: 'checkout', arguments: { search: 'cart' } }]),
 		)
@@ -1189,7 +1189,7 @@ describe('BrowserJourneyToolset', () => {
 	})
 
 	it('keeps recording actions after a refused save and saves them on retry', async () => {
-		const memory = createMemoryBrowserJourneyStore()
+		const memory = createInMemoryBrowserJourneyStore()
 		const store = createBrowserFailingJourneyStore(memory, [new Error('the disk is full')])
 		const toolset = new BrowserToolset(createBrowserViewDouble())
 		const journeys = new BrowserJourneyToolset(toolset, { store })
@@ -1223,7 +1223,7 @@ describe('BrowserJourneyToolset', () => {
 		it('registers the journey tools with their copy, a required parameter each, and journeys pure and untrusted', async () => {
 			const toolset = new BrowserToolset(createBrowserViewDouble())
 			const journeys = new BrowserJourneyToolset(toolset, {
-				store: createMemoryBrowserJourneyStore(),
+				store: createInMemoryBrowserJourneyStore(),
 			})
 			expect(toolset.tools.tools().map((tool) => tool.name)).toEqual([
 				'record',
@@ -1318,7 +1318,7 @@ describe('BrowserJourneyToolset', () => {
 			const held = createTool({ name: 'edit', execute: ignoreCall })
 			tools.add(held)
 			const error = captureError(
-				() => new BrowserJourneyToolset(toolset, { store: createMemoryBrowserJourneyStore() }),
+				() => new BrowserJourneyToolset(toolset, { store: createInMemoryBrowserJourneyStore() }),
 			)
 			expect(readProperty(error, 'code')).toBe('TOOLSET_RESERVED')
 			expect(readProperty(error, 'context')).toEqual({ name: 'edit' })
@@ -1328,7 +1328,7 @@ describe('BrowserJourneyToolset', () => {
 
 	describe('record and save', () => {
 		it('refuses save when the recorded name was saved in the meantime', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			const toolset = new BrowserToolset(createBrowserViewDouble())
 			const journeys = new BrowserJourneyToolset(toolset, { store })
 			await toolset.start()
@@ -1361,7 +1361,7 @@ describe('BrowserJourneyToolset', () => {
 		it('records the actions, saves before it publishes, and returns the receipts verbatim', async () => {
 			const view = createBrowserViewDouble()
 			const toolset = new BrowserToolset(view)
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			const journeys = new BrowserJourneyToolset(toolset, { store })
 			await toolset.start()
 			try {
@@ -1407,7 +1407,7 @@ describe('BrowserJourneyToolset', () => {
 		// k3a
 		it('directs an idle save to answer the user and refuses invalid, saved, and recording names', async () => {
 			const toolset = new BrowserToolset(createBrowserViewDouble())
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(BROWSER_JOURNEY_FIXTURE)
 			const journeys = new BrowserJourneyToolset(toolset, { store })
 			await toolset.start()
@@ -1439,7 +1439,7 @@ describe('BrowserJourneyToolset', () => {
 		})
 
 		it('keeps recording when the write fails or is locked and saves the interrupted gap', async () => {
-			const memory = createMemoryBrowserJourneyStore()
+			const memory = createInMemoryBrowserJourneyStore()
 			const store = createBrowserFailingJourneyStore(memory, [
 				new Error('the disk is full.'),
 				new BrowserError('STORE_LOCKED', 'Journey check-form is locked.'),
@@ -1496,11 +1496,11 @@ describe('BrowserJourneyToolset', () => {
 
 	describe('readonly', () => {
 		it('refuses record, save, and edit before any store access, and lets replay write its run', async () => {
-			const memory = createMemoryBrowserJourneyStore()
+			const memory = createInMemoryBrowserJourneyStore()
 			await memory.set(createBrowserJourneyFixture())
 			const calls = createRecorder<readonly [string]>()
 			const store = createBrowserObservedJourneyStore(memory, calls)
-			const runs = new MemoryBrowserRunStore()
+			const runs = new InMemoryBrowserRunStore()
 			const toolset = new BrowserToolset(createBrowserViewDouble())
 			const journeys = new BrowserJourneyToolset(toolset, { store, runs, readonly: true })
 			await toolset.start()
@@ -1539,7 +1539,7 @@ describe('BrowserJourneyToolset', () => {
 
 	describe('journeys', () => {
 		it('lists the design fence, joins journeys with one blank line, and returns the empty sentence', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			const toolset = new BrowserToolset(createBrowserViewDouble())
 			const journeys = new BrowserJourneyToolset(toolset, { store })
 			try {
@@ -1572,7 +1572,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('continues the numbered listing with exact inclusive ranges', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(
 				createBrowserJourneyFixture(undefined, { name: 'brew-tea', description: 'Brew thé' }),
 			)
@@ -1600,7 +1600,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('preserves Unicode in complete lines and bounds refusals at tiny limits', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(
 				createBrowserJourneyFixture(undefined, { name: 'brew-tea', description: 'Brew 🍵' }),
 			)
@@ -1636,7 +1636,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('lists the memory store in name order', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(createBrowserJourneyFixture())
 			await store.set(createBrowserJourneyFixture(undefined, { name: 'brew-tea' }))
 			const toolset = new BrowserToolset(createBrowserViewDouble())
@@ -1656,7 +1656,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 
 	describe('edit', () => {
 		it('converts each ref through the current view, writes with the read revision, and lists the result', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(
 				createBrowserJourneyFixture([
 					{ action: 'wait', arguments: { text: 'Ready' } },
@@ -1707,7 +1707,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('refuses a missing journey, a stale ref, an invalid edit, a stale revision, and a held lock verbatim', async () => {
-			const memory = createMemoryBrowserJourneyStore()
+			const memory = createInMemoryBrowserJourneyStore()
 			await memory.set(createBrowserJourneyFixture())
 			const scripted: Array<'stale' | 'locked'> = []
 			const store = createBrowserStaleJourneyStore(memory, scripted)
@@ -1775,7 +1775,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 
 	describe('replay', () => {
 		it('replays a journey and returns the run render followed by the view after the run', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(
 				createBrowserJourneyFixture(
 					[
@@ -1785,7 +1785,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 					{ parameters: { status: { default: 'Saved' } } },
 				),
 			)
-			const runs = new MemoryBrowserRunStore()
+			const runs = new InMemoryBrowserRunStore()
 			const view = createBrowserViewDouble()
 			const toolset = new BrowserToolset(view)
 			const journeys = new BrowserJourneyToolset(toolset, { store, runs })
@@ -1818,7 +1818,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		it.each(BROWSER_PREPARATION_CASES)(
 			'reads $name preparation context and renders its sentence',
 			async (candidate) => {
-				const memory = createMemoryBrowserJourneyStore()
+				const memory = createInMemoryBrowserJourneyStore()
 				const journey = structuredClone(candidate.journey)
 				for (const patch of candidate.corrupt === undefined ? [] : [candidate.corrupt])
 					Reflect.set(journey, ...patch)
@@ -1852,7 +1852,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		)
 
 		it('maps every preparation refusal and a missing journey to its sentence', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(
 				createBrowserJourneyFixture(
 					[{ action: 'wait', arguments: { text: { parameter: 'email' } } }],
@@ -1933,7 +1933,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('refuses a second replay issued in the same tick and releases its replay name', async () => {
-			const memory = createMemoryBrowserJourneyStore()
+			const memory = createInMemoryBrowserJourneyStore()
 			await memory.set(createBrowserJourneyFixture())
 			const pending = Promise.withResolvers<void>()
 			const mode = new BrowserFixtureValue<BrowserJourneyReadMode | undefined>('block')
@@ -1959,7 +1959,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('releases a failed store read and admits the next replay', async () => {
-			const memory = createMemoryBrowserJourneyStore()
+			const memory = createInMemoryBrowserJourneyStore()
 			await memory.set(createBrowserJourneyFixture())
 			const pending = Promise.withResolvers<void>()
 			const mode = new BrowserFixtureValue<BrowserJourneyReadMode | undefined>('file')
@@ -1983,7 +1983,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('refuses while recording, while another replay holds, and when the journey cannot be read', async () => {
-			const memory = createMemoryBrowserJourneyStore()
+			const memory = createInMemoryBrowserJourneyStore()
 			await memory.set(createBrowserJourneyFixture())
 			const pending = Promise.withResolvers<void>()
 			const mode = new BrowserFixtureValue<BrowserJourneyReadMode | undefined>(undefined)
@@ -2030,7 +2030,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('stops at a resolution refusal and renders it without its directive', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(
 				createBrowserJourneyFixture([
 					{ action: 'click', arguments: {}, target: { role: 'button', name: 'Save' } },
@@ -2058,7 +2058,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		it('stops at a target no element carries and renders it without its directive', async () => {
 			const fixture = await createBrowserElementFixture()
 			const toolset = createBrowserToolset(fixture.page)
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			await store.set(
 				createBrowserJourneyFixture([
 					{ action: 'click', arguments: {}, target: { role: 'button', name: 'Delete' } },
@@ -2086,7 +2086,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 
 	describe('signal', () => {
 		it('reaches the store calls of every tool', async () => {
-			const memory = createMemoryBrowserJourneyStore()
+			const memory = createInMemoryBrowserJourneyStore()
 			await memory.set(createBrowserJourneyFixture())
 			const reached = createRecorder<readonly [string]>()
 			const store = createBrowserAbortedJourneyStore(memory, reached)
@@ -2119,7 +2119,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('reaches a save write and a replayed step', async () => {
-			const memory = createMemoryBrowserJourneyStore()
+			const memory = createInMemoryBrowserJourneyStore()
 			const writes = createRecorder<readonly [boolean]>()
 			const store = createBrowserAbortedJourneyWriteStore(memory, writes)
 			const withheld: CDPSentMessage[] = []
@@ -2127,7 +2127,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 				insert: (message) => withheld.push(message),
 			})
 			const toolset = createBrowserToolset(fixture.page)
-			const runs = new MemoryBrowserRunStore()
+			const runs = new InMemoryBrowserRunStore()
 			const journeys = new BrowserJourneyToolset(toolset, { store, runs })
 			await toolset.start()
 			await memory.set(
@@ -2194,8 +2194,8 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 				insert: (message) => withheld.push(message),
 			})
 			const toolset = createBrowserToolset(fixture.page)
-			const store = createMemoryBrowserJourneyStore()
-			const runs = new MemoryBrowserRunStore()
+			const store = createInMemoryBrowserJourneyStore()
+			const runs = new InMemoryBrowserRunStore()
 			await store.set(
 				createBrowserJourneyFixture([
 					{
@@ -2241,7 +2241,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 		})
 
 		it('stops a recording without saving it and refuses a retained tool afterwards', async () => {
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			const toolset = new BrowserToolset(createBrowserViewDouble())
 			const journeys = new BrowserJourneyToolset(toolset, { store })
 			await toolset.start()
@@ -2270,7 +2270,7 @@ ${BROWSER_JOURNEY_LISTING.split('\n')
 					fixture.transport.reply(message.id, { result: { value: fixture.page.url } }),
 			})
 			const toolset = createBrowserToolset(fixture.page)
-			const store = createMemoryBrowserJourneyStore()
+			const store = createInMemoryBrowserJourneyStore()
 			const journeys = new BrowserJourneyToolset(toolset, { store })
 			await toolset.start()
 			try {

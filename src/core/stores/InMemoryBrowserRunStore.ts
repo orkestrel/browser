@@ -17,10 +17,10 @@ import {
 /**
  * Keeps owned runs under their journey names and producer ids without directories.
  * @example
- * const store = new MemoryBrowserRunStore()
+ * const store = new InMemoryBrowserRunStore()
  * const slot = await store.create('add-kettle')
  */
-export class MemoryBrowserRunStore implements BrowserRunStoreInterface {
+export class InMemoryBrowserRunStore implements BrowserRunStoreInterface {
 	readonly #runs = new Map<string, Map<string, BrowserRun>>()
 	readonly #slots = new Map<string, Set<string>>()
 	readonly #opened = new WeakMap<BrowserRunSlot, string>()

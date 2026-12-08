@@ -667,15 +667,15 @@ void [wrapper, origins, isolated, creation, identity]
 
 	it('executes the conditional store, recorder, and manager contracts described by the guide', async () => {
 		const {
-			createMemoryBrowserJourneyStore,
-			createMemoryBrowserRunStore,
+			createInMemoryBrowserJourneyStore,
+			createInMemoryBrowserRunStore,
 			isBrowserPage,
 			createBrowserToolset,
 			compileBrowserJourney,
 		} = await import('@src/core')
 		const { BROWSER_JOURNEY_FIXTURE, createBrowserElementFixture, replyOk } =
 			await import('./setup.js')
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		const first = await store.set(BROWSER_JOURNEY_FIXTURE, { exclusive: true })
 		expect(first.revision).toBe(1)
 		await expect(store.set(BROWSER_JOURNEY_FIXTURE, { exclusive: true })).rejects.toMatchObject({
@@ -694,7 +694,7 @@ void [wrapper, origins, isolated, creation, identity]
 		expect((await store.get('add-kettle'))?.revision).toBe(2)
 		expect((await store.list({ offset: 0, limit: 20 })).faults).toEqual([])
 		expect((await store.set(BROWSER_JOURNEY_FIXTURE)).revision).toBe(3)
-		const runs = createMemoryBrowserRunStore()
+		const runs = createInMemoryBrowserRunStore()
 		const slot = await runs.create('add-kettle')
 		expect(await runs.capture(slot, 's2.png', new Uint8Array([1]))).toBeUndefined()
 		expect('write' in runs).toBe(false)
@@ -999,7 +999,7 @@ void [wrapper, origins, isolated, creation, identity]
 		expect(bounded).toMatch(/\[lines 1–\d+ of 120; \d+ below; call read with from \d+ for more\]$/)
 	})
 	it('executes the numbered listing and cart-visit edit fence', async () => {
-		const { BrowserToolset, createMemoryBrowserJourneyStore } = await import('@src/core')
+		const { BrowserToolset, createInMemoryBrowserJourneyStore } = await import('@src/core')
 		const { BrowserJourneyToolset } = await import('../src/core/BrowserJourneyToolset.js')
 		const { createBrowserJourneyFixture, createBrowserViewDouble } = await import('./setup.js')
 		const fence = requireValue(
@@ -1010,7 +1010,7 @@ void [wrapper, origins, isolated, creation, identity]
 		]
 			.map((line) => line[1])
 			.join('\n')
-		const store = createMemoryBrowserJourneyStore()
+		const store = createInMemoryBrowserJourneyStore()
 		await store.set(
 			createBrowserJourneyFixture(
 				[
