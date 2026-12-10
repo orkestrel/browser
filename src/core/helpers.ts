@@ -2928,6 +2928,18 @@ export function validateBrowserJourneyName(name: string): void {
 }
 
 /**
+ * Checks a run id before store access.
+ * @param id - Producer id
+ * @throws BrowserError - Thrown with STORE_PATH when the id is invalid
+ * @example
+ * validateBrowserRunId('run-1')
+ */
+export function validateBrowserRunId(id: string): void {
+	if (!BROWSER_RUN_ID_PATTERN.test(id))
+		throw new BrowserError('STORE_PATH', `Refused run id: ${id}`)
+}
+
+/**
  * Checks the offset and limit of a store page.
  * @param offset - Nonnegative safe integer offset
  * @param limit - Positive safe integer limit

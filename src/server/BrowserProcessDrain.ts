@@ -1,4 +1,5 @@
-import type { BrowserProcessDrainInterface } from './types.js'
+import type { BrowserProcessDrainInterface, BrowserProcessDrainOptions } from './types.js'
+import { isFiniteNumber, requiredOption, resolveOptions } from '@orkestrel/contract'
 import { BROWSER_DRAIN_INTERVAL_MS } from './constants.js'
 
 /** Waits for a process remainder whose host exposes no exit event. */
@@ -8,9 +9,14 @@ export class BrowserProcessDrain implements BrowserProcessDrainInterface {
 	readonly #result: Promise<boolean | undefined>
 	#confirmed = false
 
-	constructor(inspect: () => boolean | undefined, timeout: number) {
+	constructor(inspect: () => boolean | undefined, options: BrowserProcessDrainOptions) {
+		const resolved = resolveOptions(
+			options,
+			{ timeout: requiredOption(isFiniteNumber) },
+			{ door: 'BrowserProcessDrain' },
+		)
 		this.#inspect = inspect
-		this.#deadline = performance.now() + timeout
+		this.#deadline = performance.now() + resolved.timeout
 		this.#result = this.#wait()
 	}
 

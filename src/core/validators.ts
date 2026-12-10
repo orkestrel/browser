@@ -28,6 +28,7 @@ import {
 	BROWSER_JOURNEY_PARAMETER_PATTERN,
 	BROWSER_NAVIGATION_REASONS,
 } from './constants.js'
+import type { ToolManagerInterface } from '@orkestrel/tool'
 import type { JSONRecord } from '@orkestrel/contract'
 import { BrowserErrorContext } from './BrowserErrorContext.js'
 
@@ -123,6 +124,32 @@ export function isBrowserPage(value: unknown): value is BrowserPageInterface {
 			}),
 			navigation: objectOf({ record: isFunction }),
 			popups: objectOf({ record: isFunction }),
+		})(value),
+	)
+	return result.success && result.value
+}
+
+/**
+ * Checks whether a value exposes the tool registry capabilities of `ToolManagerInterface`.
+ *
+ * @param value - Candidate tool manager
+ * @returns True if the value exposes the registry surface; false otherwise
+ * @example
+ * isBrowserToolManager(undefined) // false
+ */
+export function isBrowserToolManager(value: unknown): value is ToolManagerInterface {
+	const result = attempt(() =>
+		objectOf({
+			count: isNumber,
+			emitter: objectOf({ on: isFunction, off: isFunction }),
+			add: isFunction,
+			tool: isFunction,
+			tools: isFunction,
+			definitions: isFunction,
+			execute: isFunction,
+			remove: isFunction,
+			clear: isFunction,
+			destroy: isFunction,
 		})(value),
 	)
 	return result.success && result.value

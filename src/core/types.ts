@@ -83,6 +83,15 @@ export type BrowserErrorCode =
 	| 'TOOLSET_SETTLED'
 	| 'TOOLSET_TAB'
 
+/** Checks error metadata while retaining non-finite numbers that describe refused inputs. */
+export interface BrowserErrorContextInterface {
+	/**
+	 * Reports whether `value` is an object or function whose values, at every depth, are `null`,
+	 * strings, booleans, numbers, arrays, or records of the same; a cycle reads as invalid.
+	 */
+	matches(value: unknown): boolean
+}
+
 // === CDP transport
 
 /**
@@ -376,6 +385,40 @@ export interface BrowserNavigationRecordInterface {
 	destroy(): void
 }
 
+/**
+ * Configures the navigation manager a page constructs over itself.
+ *
+ * @remarks
+ * - `client` — the CDP client the page drives
+ * - `session` — the page's own CDP session id
+ * - `loader` — reads the loader id of the page's current main document
+ * - `steps` — the navigation steps the page accepts from the session that owns each frame
+ * - `parent` — reads the parent frame id the page knows for a frame
+ */
+export interface BrowserNavigationManagerOptions {
+	readonly client: CDPClientInterface
+	readonly session: string
+	readonly loader: () => string | undefined
+	readonly steps: EmitterInterface<BrowserNavigationEventMap>
+	readonly parent: (frame: string) => string | undefined
+}
+
+/**
+ * Configures one navigation record over a page's navigation steps.
+ *
+ * @remarks
+ * - `main` — the page's main frame id
+ * - `parent` — reads the parent frame id the page knows for a frame
+ * - `frame` — the frame the recorded input is dispatched into
+ * - `signal` — ends the record when the page's lifetime ends
+ */
+export interface BrowserNavigationRecordOptions {
+	readonly main: string
+	readonly parent: (frame: string) => string | undefined
+	readonly frame: string
+	readonly signal: AbortSignal
+}
+
 /** Opens the records that settle the popups an input into a page opens. */
 export interface BrowserPopupManagerInterface {
 	/**
@@ -484,6 +527,28 @@ export type BrowserNavigationStep =
 export interface BrowserNavigationSelection {
 	readonly done: boolean
 	readonly result: BrowserSettlementResult | undefined
+}
+
+/**
+ * Configures a scan over recorded navigation steps.
+ *
+ * @remarks
+ * - `frames` — the frames whose request may start the selected navigation
+ * - `any` — if `true`, a request from any frame may start it; if `false`, only `frames`.
+ *   Default: `false`
+ */
+export interface BrowserNavigationScanOptions {
+	readonly frames: ReadonlySet<string>
+	readonly any?: boolean
+}
+
+/** Yields the settlement selected after each recorded navigation step. */
+export interface BrowserNavigationScanInterface extends IteratorObject<
+	BrowserNavigationSelection,
+	undefined
+> {
+	/** Yields the settlement selected after the next navigation step. */
+	next(): IteratorResult<BrowserNavigationSelection, undefined>
 }
 
 /**
@@ -627,6 +692,18 @@ export interface BrowserHandleInterface {
 	destroy(): Promise<void>
 }
 
+/**
+ * Configures a handle over one retained remote object.
+ *
+ * @remarks
+ * - `session` — the CDP session that owns the object
+ * - `id` — the remote object id
+ */
+export interface BrowserHandleOptions {
+	readonly session: string
+	readonly id: string
+}
+
 /** Runs a host function exposed into page JavaScript. */
 export type BrowserBindingHandler = (...args: unknown[]) => unknown | Promise<unknown>
 
@@ -727,6 +804,30 @@ export interface BrowserTraceInterface {
 	 * running.
 	 */
 	destroy(): Promise<void>
+}
+
+/**
+ * Configures one trace capture: the trace settings and the writer a `path` requires.
+ *
+ * @remarks
+ * - `writer` — persists the trace bytes when `path` is set
+ */
+export interface BrowserTraceCaptureOptions extends BrowserTraceOptions {
+	readonly writer?: BrowserWriterInterface
+}
+
+/** Owns initialization, stream completion, and cleanup for one trace. */
+export interface BrowserTraceCaptureInterface {
+	/** Reports whether the capture started and has not stopped. */
+	readonly active: boolean
+	/** Reports whether the capture failed to start or was stopped. */
+	readonly closed: boolean
+	/** Resolves when the capture released its protocol subscription. */
+	readonly ended: Promise<void>
+	/** Subscribes to trace completion and starts tracing. */
+	start(): Promise<void>
+	/** Ends tracing, drains the IO stream, and writes it through the writer when a path was set. */
+	stop(): Promise<BrowserTraceResult>
 }
 
 /** Describes a source range reported by JavaScript or CSS coverage. */
@@ -855,6 +956,17 @@ export interface BrowserDiagnosticsInterface {
 	readonly profiler: BrowserProfilerInterface
 	/** Tears down every diagnostics capability this page's group owns. */
 	destroy(): Promise<void>
+}
+
+/**
+ * Configures the diagnostics group of a frame and the trace inside it.
+ *
+ * @remarks
+ * Shared by BrowserDiagnostics and BrowserTrace.
+ * - `writer` — persists the captures a `path` names
+ */
+export interface BrowserDiagnosticsOptions {
+	readonly writer?: BrowserWriterInterface
 }
 
 // === Browser clock
@@ -1028,6 +1140,20 @@ export interface BrowserDialogInterface {
 	dismiss(): Promise<void>
 }
 
+/**
+ * Configures one dialog from its `Page.javascriptDialogOpening` report.
+ *
+ * @remarks
+ * - `category` — the dialog's category
+ * - `message` — the dialog's message
+ * - `default` — the prompt's default text, mirroring the CDP `defaultPrompt` field
+ */
+export interface BrowserDialogOptions {
+	readonly category: BrowserDialogCategory
+	readonly message: string
+	readonly default: string
+}
+
 /** Represents one intercepted file chooser. */
 export interface BrowserFileChooserInterface {
 	readonly multiple: boolean
@@ -1038,6 +1164,18 @@ export interface BrowserFileChooserInterface {
 	upload(files: readonly string[]): Promise<void>
 	/** Dismisses the chooser with an empty selection. Throws when the chooser is already handled. */
 	dismiss(): Promise<void>
+}
+
+/**
+ * Configures one file chooser from its `Page.fileChooserOpened` report.
+ *
+ * @remarks
+ * - `backend` — the backend node id of the file input, mirroring the CDP `backendNodeId` field
+ * - `multiple` — if `true`, the chooser accepts several files; if `false`, one. Default: `false`
+ */
+export interface BrowserFileChooserOptions {
+	readonly backend: number
+	readonly multiple?: boolean
 }
 
 /** Names a download lifecycle phase. */
@@ -1089,6 +1227,25 @@ export interface BrowserDownloadInterface {
 	abort(): Promise<void>
 }
 
+/**
+ * Supplies one download's identity and the callback that drives its progress.
+ *
+ * @remarks
+ * - `id` — the download's GUID from `Browser.downloadWillBegin`
+ * - `url` — the downloaded URL
+ * - `name` — the suggested file name
+ * - `context` — the remote browser context the download belongs to; omission addresses the
+ *   default context
+ * - `drive` — receives the update callback the owning page calls with each progress report
+ */
+export interface BrowserDownloadInput {
+	readonly id: string
+	readonly url: string
+	readonly name: string
+	readonly context?: string
+	readonly drive?: (update: (progress: BrowserDownloadProgress) => void) => void
+}
+
 /** Represents one console API call. */
 export interface BrowserConsoleMessage {
 	readonly level: string
@@ -1133,6 +1290,22 @@ export interface BrowserWorkerInterface {
 	destroy(): void
 	/** Closes the worker target, tolerating a worker that already terminated. Idempotent. */
 	close(): Promise<void>
+}
+
+/**
+ * Configures one worker from its attached target.
+ *
+ * @remarks
+ * - `session` — the worker's CDP session id
+ * - `id` — the worker's target id
+ * - `url` — the worker script's URL
+ * - `category` — the worker's target category
+ */
+export interface BrowserWorkerOptions {
+	readonly session: string
+	readonly id: string
+	readonly url: string
+	readonly category: BrowserWorkerCategory
 }
 
 /** Maps the typed page, frame, target, and user-visible browser events. */
@@ -1255,6 +1428,26 @@ export interface BrowserWebSocketInterface {
 	readonly url: string
 }
 
+/**
+ * Configures one observed WebSocket connection.
+ *
+ * @remarks
+ * - `id` — the request id of the connection
+ * - `url` — the connection's URL
+ * - `drive` — receives the callbacks the owning network manager calls with each frame, failure,
+ *   and close it observes
+ */
+export interface BrowserWebSocketOptions {
+	readonly id: string
+	readonly url: string
+	readonly drive: (driver: {
+		readonly receive: (frame: BrowserWebSocketFrame) => void
+		readonly transmit: (frame: BrowserWebSocketFrame) => void
+		readonly fail: (message: string) => void
+		readonly close: (timestamp: number) => void
+	}) => void
+}
+
 /** Maps the network events a page's network manager emits. */
 export type BrowserNetworkEventMap = {
 	readonly request: readonly [request: BrowserRequest]
@@ -1311,6 +1504,28 @@ export type BrowserRouteHandler = (route: BrowserRouteInterface) => void | Promi
 export interface BrowserRouteDefinition {
 	readonly query: BrowserRouteQuery
 	readonly handler: BrowserRouteHandler
+}
+
+/**
+ * Configures one paused request.
+ *
+ * @remarks
+ * - `request` — the paused request; the route's `id` is the request's `id`
+ */
+export interface BrowserRouteOptions {
+	readonly request: BrowserRequest
+}
+
+/**
+ * Configures the route manager a network manager constructs over its route list.
+ *
+ * @remarks
+ * - `start` — starts request interception before the first route is added
+ * - `configure` — reapplies the interception patterns after the route list changes
+ */
+export interface BrowserRouteManagerOptions {
+	readonly start: () => Promise<void>
+	readonly configure: () => Promise<void>
 }
 
 /** Describes the options for a HAR recording. */
@@ -1438,6 +1653,16 @@ export interface BrowserHARManagerInterface {
 	clear(): Promise<void>
 }
 
+/**
+ * Configures the HAR manager a network manager constructs over itself.
+ *
+ * @remarks
+ * - `writer` — persists the archive a recording's `path` names
+ */
+export interface BrowserHARManagerOptions {
+	readonly writer?: BrowserWriterInterface
+}
+
 /** Configures the supplied network overrides without changing omitted keys. */
 export interface BrowserNetworkOptions {
 	readonly headers?: Readonly<Record<string, string>> | undefined
@@ -1475,6 +1700,16 @@ export interface BrowserNetworkManagerInterface {
 	json(id: string): Promise<unknown>
 	/** Removes every route, unsubscribes, and disables the domains this manager enabled. */
 	destroy(): Promise<void>
+}
+
+/**
+ * Configures the network manager of a frame.
+ *
+ * @remarks
+ * - `writer` — persists the HAR archives the manager's `har` records to a path
+ */
+export interface BrowserNetworkManagerOptions {
+	readonly writer?: BrowserWriterInterface
 }
 
 // === Browser context state
@@ -1535,6 +1770,16 @@ export interface BrowserCookieManagerInterface {
 	clear(): Promise<void>
 }
 
+/**
+ * Configures the cookie manager of one browser context.
+ *
+ * @remarks
+ * - `context` — the remote browser context id; omission addresses the default context
+ */
+export interface BrowserCookieManagerOptions {
+	readonly context?: string
+}
+
 /** Provides permission override operations scoped to one browser context. */
 export interface BrowserPermissionManagerInterface {
 	/** Grants each named permission, optionally for one origin, as its own CDP frame. */
@@ -1543,6 +1788,16 @@ export interface BrowserPermissionManagerInterface {
 	deny(permissions: readonly string[], origin?: string): Promise<void>
 	/** Removes every permission override on the context. */
 	clear(): Promise<void>
+}
+
+/**
+ * Configures the permission manager of one browser context.
+ *
+ * @remarks
+ * - `context` — the remote browser context id; omission addresses the default context
+ */
+export interface BrowserPermissionManagerOptions {
+	readonly context?: string
 }
 
 /** Represents one key/value pair from web storage. */
@@ -1577,6 +1832,16 @@ export interface BrowserStorageManagerInterface {
 	restore(state: BrowserStorageState): Promise<void>
 	/** Drops the storage of one origin, or of every origin when given none. */
 	clear(origin?: string): Promise<void>
+}
+
+/**
+ * Configures the storage manager a context constructs over its cookie manager.
+ *
+ * @remarks
+ * - `pages` — reads the context's live pages, whose origins the manager reads and writes
+ */
+export interface BrowserStorageManagerOptions {
+	readonly pages: BrowserPagesFunction
 }
 
 /** Describes the HTTP basic-auth credentials applied to context pages. */
@@ -1643,6 +1908,19 @@ export interface BrowserEmulationManagerInterface {
 	apply(options: BrowserEmulationOptions): Promise<void>
 	/** Removes every override this manager applied. */
 	clear(): Promise<void>
+}
+
+/**
+ * Configures the emulation manager a context constructs over its pages.
+ *
+ * @remarks
+ * - `emulation` — the overrides every page of the context starts with
+ * - `drive` — receives the callback the owning context calls to apply the overrides to each page
+ *   it attaches
+ */
+export interface BrowserEmulationManagerOptions {
+	readonly emulation?: BrowserEmulationOptions
+	readonly drive?: (attach: (page: BrowserPageInterface) => Promise<void>) => void
 }
 
 /** Describes proxy settings used when creating an isolated browser context. */
@@ -1938,6 +2216,24 @@ export interface BrowserRecorderOptions {
 }
 
 /**
+ * Configures the gesture recorder a page constructs over its CDP session.
+ *
+ * @remarks
+ * - `session` — the page's own CDP session id
+ * - `frames` — reads the sessions of the page's out-of-process frames the recorder attaches at
+ *   start
+ * - `drive` — receives the callback the owning page calls to attach each frame session it adopts
+ *   while recording
+ * - `assert` — throws the page's closed error when the page is closed
+ */
+export interface BrowserCodegenOptions extends BrowserRecorderOptions {
+	readonly session: string
+	readonly frames?: () => readonly string[]
+	readonly drive?: (attach: (session: string) => Promise<void>) => void
+	readonly assert?: () => void
+}
+
+/**
  * Describes what became of one action the toolset performed.
  *
  * @remarks
@@ -2050,6 +2346,55 @@ export interface BrowserOutlineRowsInput {
 	readonly secrets: readonly string[]
 }
 
+/**
+ * Projects outline nodes into wrapped lines while retaining listing totals and focus.
+ *
+ * @remarks
+ * - `listed` — the references the projection has listed so far, within `limit`
+ * - `found` — the references the projection has met so far, listed or not
+ * - `focus` — the rendered row of the focused reference the projection met, if any
+ */
+export interface BrowserOutlineRowsInterface extends IteratorObject<BrowserLine, undefined> {
+	readonly listed: number
+	readonly found: number
+	readonly focus: string | undefined
+	/** Yields the next wrapped line of the outline projection. */
+	next(): IteratorResult<BrowserLine, undefined>
+}
+
+/**
+ * Supplies the start node and the index an outline ancestor walk reads.
+ *
+ * @remarks
+ * - `node` — the first node the walk yields; `undefined` yields nothing
+ * - `index` — the outline nodes keyed by `session:id`, which resolves each node's parent
+ */
+export interface BrowserOutlineAncestorsInput {
+	readonly node: BrowserOutlineNode | undefined
+	readonly index: ReadonlyMap<string, BrowserOutlineNode>
+}
+
+/** Traverses outline parents lazily through an index. */
+export interface BrowserOutlineAncestorsInterface extends IteratorObject<
+	BrowserOutlineNode,
+	undefined
+> {
+	/** Yields the next outline node, starting with the input node, then each parent. */
+	next(): IteratorResult<BrowserOutlineNode, undefined>
+}
+
+/** Wraps one semantic line while retaining its continuation and reference boundaries. */
+export interface BrowserLineWrapInterface extends IteratorObject<BrowserLine, undefined> {
+	/** Yields the next wrapped line, marking each continuation with a leading arrow. */
+	next(): IteratorResult<BrowserLine, undefined>
+}
+
+/** Yields the positive ordinals that name fallback secret parameters. */
+export interface BrowserOrdinalsInterface extends IteratorObject<number, undefined> {
+	/** Yields the next positive ordinal, starting at 1. */
+	next(): IteratorYieldResult<number>
+}
+
 /** Executes a tool action and returns its body and footer. */
 export type BrowserToolHandler = (
 	args: Readonly<Record<string, unknown>>,
@@ -2068,6 +2413,16 @@ export interface BrowserHoldInterface {
 	readonly name: string
 	/** Releases the toolset to the calls behind the hold. */
 	destroy(): void
+}
+
+/**
+ * Configures one hold over a toolset.
+ *
+ * @remarks
+ * - `release` — returns the toolset to the calls behind the hold; the first `destroy` calls it
+ */
+export interface BrowserHoldOptions {
+	readonly release: () => void
 }
 
 /**
@@ -2215,10 +2570,27 @@ export interface BrowserJourneyValidationContext {
 	readonly field: string
 }
 
+/**
+ * Configures pagination over a journey store listing.
+ *
+ * @remarks
+ * - `signal` — cancels pending store reads
+ * - `empty` — stops iteration after an empty truncated page when true, preventing repeated polling at offset 0. Default: `false`
+ */
+export interface BrowserJourneyPagesOptions {
+	/** Cancels pending store reads. */
+	readonly signal: AbortSignal
+	/** Stops iteration after an empty truncated page when true. */
+	readonly empty?: boolean
+}
+
 /** Iterates pages of journey revisions from a store. */
-export type BrowserJourneyPagesInterface = AsyncIterableIterator<
+export interface BrowserJourneyPagesInterface extends AsyncIterableIterator<
 	BrowserStorePage<BrowserJourneyRevision>
->
+> {
+	/** Resolves the next page of the store listing at the retained offset, and ends after the last page. */
+	next(): Promise<IteratorResult<BrowserStorePage<BrowserJourneyRevision>, undefined>>
+}
 
 /**
  * Carries one page of a listing with the entries it could not read.
@@ -2354,6 +2726,59 @@ export interface BrowserJourneyOptions {
 	readonly runs?: BrowserRunStoreInterface
 	readonly limit?: number
 	readonly readonly?: boolean
+}
+
+/**
+ * Configures a journey toolset over a toolset: the journey options and the owner's notes.
+ *
+ * @remarks
+ * - `notes` — returns and consumes the notes the owning toolset appends to each journey tool's
+ *   receipt
+ */
+export interface BrowserJourneyToolsetOptions extends BrowserJourneyOptions {
+	readonly notes?: () => string
+}
+
+/**
+ * Registers the journey tools over a toolset and owns the recording and the active replay.
+ *
+ * @remarks
+ * - `recording` — the name of the journey being recorded, if any
+ * - `replaying` — the name of the journey being replayed, if any
+ */
+export interface BrowserJourneyToolsetInterface {
+	readonly recording: string | undefined
+	readonly replaying: string | undefined
+	/**
+	 * Aborts the active replay and waits for it, stops a recording without saving it, and removes
+	 * the journey tools the manager still holds under the instances it added. Idempotent.
+	 */
+	destroy(): Promise<void>
+}
+
+/**
+ * Configures one journey recording.
+ *
+ * @remarks
+ * - `open` — creates the recorder the recording starts
+ * - `signal` — aborts the start of the recording
+ */
+export interface BrowserJourneyRecordOptions {
+	readonly open: () => Promise<BrowserRecorderInterface>
+	readonly signal: AbortSignal
+}
+
+/** Owns one journey recording from its reservation through save or teardown. */
+export interface BrowserJourneyRecordInterface {
+	readonly name: string
+	/** Reports whether the recording failed to start or was destroyed. */
+	readonly closed: boolean
+	/** The started recorder while the recording is open, else `undefined`. */
+	readonly recorder: BrowserRecorderInterface | undefined
+	/** Opens and starts the recorder; a failure closes the recording and destroys the recorder. */
+	start(): Promise<void>
+	/** Closes the recording and destroys a started recorder. */
+	destroy(): Promise<void>
 }
 
 // === Browser codegen
@@ -2773,6 +3198,30 @@ export interface BrowserPageElementInterface extends BrowserElementInterface {
 	screenshot(options?: BrowserScreenshotOptions): Promise<BrowserScreenshotResult>
 }
 
+/**
+ * Supplies one referenced page element: its manager's boundaries and its own outline row.
+ *
+ * @remarks
+ * - `description` — reads the element's current outline row, which supplies its role and name
+ * - `node` — the outline row the reference was bound to
+ * - `backend` — the backend node id of the element, mirroring the CDP `backendNodeId` field
+ * - `frame` — the id of the frame whose document holds the element
+ * - `current` — reports whether the reference still names the element in its document
+ * - `point` — composes a point in `frame` into page coordinates
+ */
+export interface BrowserPageElementInput extends BrowserElementManagerInput {
+	readonly description: () => BrowserOutlineNode
+	readonly node: BrowserOutlineNode & { readonly reference: string }
+	readonly backend: number
+	readonly frame: string
+	readonly current: () => boolean
+	readonly point: (
+		frame: string,
+		point: BrowserPoint,
+		options?: BrowserCallOptions,
+	) => Promise<BrowserPoint>
+}
+
 /** Captures, queries, and retains references to a view's elements. */
 export interface BrowserElementManagerInterface<
 	TElement extends BrowserElementInterface = BrowserElementInterface,
@@ -2899,10 +3348,21 @@ export type BrowserRegistryEventMap = {
 	readonly respond: readonly [result: BrowserInvocationResult]
 }
 
-/** Configures registry listeners and listener-error handling. */
+/**
+ * Configures the registry a page constructs over its CDP session, with its listeners.
+ *
+ * @remarks
+ * - `client` — the CDP client the page drives
+ * - `session` — the page's own CDP session id
+ * - `frames` — maps each out-of-process frame's CDP session id to its frame id, live as the page
+ *   attaches and detaches frames. Default: empty
+ */
 export interface BrowserRegistryOptions {
 	readonly on?: EmitterHooks<BrowserRegistryEventMap>
 	readonly error?: EmitterErrorHandler
+	readonly client: CDPClientInterface
+	readonly session: string
+	readonly frames?: ReadonlyMap<string, string>
 }
 
 /** Mirrors the experimental WebMCP protocol domain for a page. */
@@ -3038,6 +3498,20 @@ export interface BrowserToolsetOptions {
 	readonly limit?: number
 	readonly schemes?: readonly string[]
 	readonly journeys?: BrowserJourneyOptions
+}
+
+/**
+ * Retains the popups announced while one action holds a popup record, with their openers.
+ *
+ * @remarks
+ * - `entries` — each announced popup paired with its opener, in announcement order
+ */
+export interface BrowserPopupArrivalsInterface {
+	readonly entries: ReadonlyArray<
+		readonly [opener: BrowserPageInterface, popup: BrowserPageInterface]
+	>
+	/** Retains one announced popup with its opener. */
+	admit(opener: BrowserPageInterface, popup: BrowserPageInterface): void
 }
 
 /**
@@ -3255,6 +3729,39 @@ export interface BrowserFrameInterface {
 	subscribe(method: string, handler: CDPHandler): Promise<void>
 	/** Removes a frame-session CDP event subscription. */
 	unsubscribe(method: string, handler: CDPHandler): Promise<void>
+}
+
+/**
+ * Configures one frame evaluated through its own CDP execution world.
+ *
+ * @remarks
+ * - `session` — the CDP session that owns the frame, or a function that resolves it per call
+ * - `id` — the CDP frame id
+ * - `url` — the frame's URL, or the cell the owning page keeps it in
+ * - `parent` — the parent frame id; omission marks the main frame
+ * - `name` — the frame's `name` or `id` attribute
+ * - `isolated` — if `true`, evaluates in an isolated world; if `false`, in the main world.
+ *   Default: `true`
+ * - `epoch` — reads the frame's navigation counter, so a reading turns stale after a later
+ *   navigation
+ * - `world` — resolves the cached isolated-world context the owning page shares across reads
+ * - `assert` — throws the page's closed error when the owning page is closed
+ */
+export interface BrowserFrameOptions {
+	readonly session: string | BrowserSessionFunction
+	readonly id: string
+	readonly url:
+		| string
+		| {
+				readonly get: () => string
+				readonly set: (url: string) => void
+		  }
+	readonly parent?: string
+	readonly name?: string
+	readonly isolated?: boolean
+	readonly epoch?: BrowserEpochFunction
+	readonly world?: (session: string, options?: BrowserCallOptions) => Promise<number>
+	readonly assert?: () => void
 }
 
 // === Browser snapshot
@@ -3522,6 +4029,37 @@ export interface BrowserPageInterface
 	destroy(): Promise<void>
 	/** Closes the remote target and releases its resources. */
 	close(): Promise<void>
+}
+
+/**
+ * Supplies one page's attached target and the wiring its owning context or opener provides.
+ *
+ * @remarks
+ * - `on` — initial event listeners wired at construction
+ * - `error` — observer error handler forwarded to the emitter
+ * - `target` — the CDP target id
+ * - `session` — the CDP session attached to the target
+ * - `frame` — the main frame id. Default: `target`
+ * - `context` — the remote browser context id; omission addresses the default context
+ * - `opener` — the page that opened this page as a popup
+ * - `writer` — persists the captures, archives, and downloads a `path` names
+ * - `url` — the page's URL at construction. Default: `about:blank`
+ * - `reference` — names each element reference the page issues; supplying it enrolls the page
+ *   in target discovery. Default: a counter the page owns
+ * - `ready` — settles when the owning context finished the page's setup. Default: settled
+ */
+export interface BrowserPageInput {
+	readonly on?: EmitterHooks<BrowserPageEventMap>
+	readonly error?: EmitterErrorHandler
+	readonly target: string
+	readonly session: string
+	readonly frame?: string
+	readonly context?: string
+	readonly opener?: BrowserPageInterface
+	readonly writer?: BrowserWriterInterface
+	readonly url?: string
+	readonly reference?: BrowserReferenceFunction
+	readonly ready?: Promise<void>
 }
 
 // === Browser context

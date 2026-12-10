@@ -3,24 +3,39 @@ import type {
 	BrowserCookieFilter,
 	BrowserCookieInput,
 	BrowserCookieManagerInterface,
+	BrowserCookieManagerOptions,
 	CDPClientInterface,
 } from './types.js'
 import { cookieToProtocol, matchesBrowserCookieURL, readBrowserCookies } from './helpers.js'
-import { isRecord } from '@orkestrel/contract'
+import { isRecord, isString, optionalOption, resolveOptions } from '@orkestrel/contract'
 import { BrowserError } from './errors.js'
 
 /**
  * Performs cookie operations isolated to one browser context.
  *
  * @remarks The owner exposes this entity through `context.cookies`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const context = await browser.isolate()
+ * await context.cookies.set([{ name: 'session', value: 'abc', url: 'https://example.com' }])
+ * console.log((await context.cookies.cookies(['https://example.com'])).length)
+ * await context.cookies.clear()
+ * await browser.destroy()
+ * ```
  */
 export class BrowserCookieManager implements BrowserCookieManagerInterface {
 	readonly #client: CDPClientInterface
-	readonly #context: string | undefined
+	readonly #context: BrowserCookieManagerOptions['context']
 
-	constructor(client: CDPClientInterface, context?: string) {
+	constructor(client: CDPClientInterface, options?: BrowserCookieManagerOptions) {
+		const resolved = resolveOptions(options, { context: optionalOption(isString) })
 		this.#client = client
-		this.#context = context
+		this.#context = resolved.context
 	}
 
 	async cookies(urls?: readonly string[]): Promise<readonly BrowserCookie[]> {

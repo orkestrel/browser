@@ -16,6 +16,20 @@ import { BrowserError } from './errors.js'
  * Installs new-document scripts and promise-based host functions for one page.
  *
  * @remarks The owner exposes this entity through `page.scripts`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'about:blank' })
+ * await page.scripts.expose('double', (value) => Number(value) * 2)
+ * const id = await page.scripts.add('window.ready = true')
+ * await page.navigate('https://example.com')
+ * await page.scripts.remove(id)
+ * await browser.destroy()
+ * ```
  */
 export class BrowserScriptManager implements BrowserScriptManagerInterface {
 	readonly #frame: BrowserFrameInterface

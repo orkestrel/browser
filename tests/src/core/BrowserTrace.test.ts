@@ -137,7 +137,7 @@ describe('BrowserTracing', () => {
 			transport.event('Tracing.tracingComplete', { stream: 'invalid-stream' }, 'session-1')
 		})
 		const writer = createRecordingWriter()
-		const tracing = new BrowserTrace(page, writer)
+		const tracing = new BrowserTrace(page, { writer })
 		try {
 			await tracing.start({ path: 'trace.json' })
 			await expect(tracing.stop()).rejects.toMatchObject({ code: 'PROTOCOL' })
@@ -218,7 +218,7 @@ describe('BrowserTracing', () => {
 			transport.event('Tracing.tracingComplete', { stream: 'stream-1' }, 'session-1')
 		})
 		const writer = createRecordingWriter()
-		const tracing = new BrowserTrace(page, writer)
+		const tracing = new BrowserTrace(page, { writer })
 
 		await tracing.start({ path: 'traces/run.json' })
 		const trace = await tracing.stop()

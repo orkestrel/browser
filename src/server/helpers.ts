@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import type { Readable } from 'node:stream'
 import type { BrowserViewport, CDPTarget } from '@src/core'
-import type { Result } from '@orkestrel/contract'
+import type { OptionFault, Result } from '@orkestrel/contract'
 import type {
 	BrowserEngine,
 	BrowserProfileRecord,
@@ -16,6 +16,7 @@ import { basename, dirname, join, resolve, win32 as pathWin32, posix as pathPosi
 import { spawn, spawnSync } from 'node:child_process'
 import {
 	isArray,
+	isCodedError,
 	isError,
 	isNumber,
 	isRecord,
@@ -471,7 +472,84 @@ export function launchBrowserProcess(
  * @throws When the stream closes without the line, or the signal aborts first
  */
 export function readBrowserEndpoint(stream: Readable, signal: AbortSignal): Promise<string> {
-	return new BrowserEndpoint(stream, signal).endpoint
+	return new BrowserEndpoint(stream, { signal }).endpoint
+}
+
+/**
+ * Translates a filesystem or validation failure into a coded `BrowserError` naming its path.
+ *
+ * @remarks
+ * `EACCES` and `EPERM` become `STORE_ACCESS`. A `BrowserError` keeps its own code unless that code
+ * is `JOURNEY_INVALID`, and every other cause becomes `STORE_FILE`. The message prefixes the cause's
+ * message with the path, and the context carries the path.
+ *
+ * @param path - The path the failed operation named
+ * @param error - The cause the operation threw
+ * @returns The coded error to throw in the cause's place
+ *
+ * @example
+ * ```ts
+ * import { translateBrowserStoreError } from '@orkestrel/browser/server'
+ *
+ * const cause = Object.assign(new Error('denied'), { code: 'EACCES' })
+ * translateBrowserStoreError('/store/a.json', cause).code // 'STORE_ACCESS'
+ * ```
+ */
+export function translateBrowserStoreError(path: string, error: unknown): BrowserError {
+	const code = isCodedError(error) ? error.code : undefined
+	return new BrowserError(
+		code === 'EACCES' || code === 'EPERM'
+			? 'STORE_ACCESS'
+			: error instanceof BrowserError && code !== 'JOURNEY_INVALID'
+				? error.code
+				: 'STORE_FILE',
+		`${path}: ${error instanceof Error ? error.message : String(error)}`,
+		{ path },
+	)
+}
+
+/**
+ * Maps a refused file-store option to a coded `ARGUMENT` error.
+ *
+ * @param fault - The option fault `resolveOptionFields` reports
+ * @returns The `ARGUMENT` error naming the `limit` or `root` option that failed
+ *
+ * @example
+ * ```ts
+ * import { refuseBrowserStoreOption } from '@orkestrel/browser/server'
+ *
+ * refuseBrowserStoreOption({ reason: 'invalid', path: ['limit'], key: 'limit' }).code // 'ARGUMENT'
+ * ```
+ */
+export function refuseBrowserStoreOption(fault: OptionFault): BrowserError {
+	return new BrowserError(
+		'ARGUMENT',
+		fault.key === 'root'
+			? 'The store root must be a directory path'
+			: 'The listing cap must be a positive integer',
+		{ subject: 'store' },
+	)
+}
+
+/**
+ * Checks the cross-field rules of resolved file-store options.
+ *
+ * @param options - The resolved options, carrying the listing cap
+ * @throws Thrown when `limit` is below `1`, with `ARGUMENT`
+ *
+ * @example
+ * ```ts
+ * import { validateBrowserStoreOptions } from '@orkestrel/browser/server'
+ *
+ * validateBrowserStoreOptions({ limit: 100 }) // returns
+ * validateBrowserStoreOptions({ limit: 0 }) // throws ARGUMENT
+ * ```
+ */
+export function validateBrowserStoreOptions(options: { readonly limit: number }): void {
+	if (options.limit < 1)
+		throw new BrowserError('ARGUMENT', 'The listing cap must be a positive integer', {
+			subject: 'store',
+		})
 }
 
 /**

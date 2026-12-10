@@ -6,6 +6,7 @@ import type {
 	BrowserNavigationStep,
 	BrowserNavigationSelection,
 	BrowserNavigationRecordInterface,
+	BrowserNavigationRecordOptions,
 	BrowserSettlementOptions,
 	BrowserSettlementResult,
 } from './types.js'
@@ -20,23 +21,38 @@ import { validateBrowserTimeout } from './helpers.js'
  * into one frame started.
  *
  * @remarks
- * `BrowserNavigationManager.record` constructs it over the page's navigation steps, the main
- * frame's id, and a lookup of the parent the page last recorded for a frame, which returns
- * `undefined` for a frame whose parent the page cannot name. `lifetime` aborts when the page
- * closes, with the error the record's pending waits reject with.
+ * `BrowserNavigationManager.record` constructs it over the page's navigation steps and options
+ * naming the main frame's id, a lookup of the parent the page last recorded for a frame, which
+ * returns `undefined` for a frame whose parent the page cannot name, the frame the input is
+ * dispatched into, and a `signal` that aborts when the page closes, with the error the record's
+ * pending waits reject with.
  *
  * @example
  * ```ts
- * const record = page.navigation.record(element.frame)
- * await element.click()
- * const settled = await record.settle({ destinations, timeout: 4_000 })
+ * import { BrowserNavigationRecord } from '@orkestrel/browser'
+ * import type { BrowserNavigationEventMap } from '@orkestrel/browser'
+ * import { Emitter } from '@orkestrel/emitter'
+ *
+ * const steps = new Emitter<BrowserNavigationEventMap>()
+ * const lifetime = new AbortController()
+ * const record = new BrowserNavigationRecord(steps, {
+ *   main: 'main',
+ *   parent: () => undefined,
+ *   frame: 'main',
+ *   signal: lifetime.signal,
+ * })
+ * steps.emit('request', 'main', 'https://example.com/', 'loader', undefined)
+ * steps.emit('commit', 'main', 'https://example.com/', 'loader', false)
+ * steps.emit('load', 'main', 'loader')
+ * const settled = await record.settle({ timeout: 1_000 })
+ * console.log(settled?.stage)
  * record.destroy()
  * ```
  */
 export class BrowserNavigationRecord implements BrowserNavigationRecordInterface {
 	readonly #steps: EmitterInterface<BrowserNavigationEventMap>
 	readonly #main: string
-	readonly #parent: (frame: string) => string | undefined
+	readonly #parent: BrowserNavigationRecordOptions['parent']
 	readonly #frame: string
 	readonly #lifetime: AbortSignal
 	// Every step accepted since the record opened, in arrival order, so a settlement that learns its
@@ -73,25 +89,22 @@ export class BrowserNavigationRecord implements BrowserNavigationRecordInterface
 
 	constructor(
 		steps: EmitterInterface<BrowserNavigationEventMap>,
-		main: string,
-		parent: (frame: string) => string | undefined,
-		frame: string,
-		lifetime: AbortSignal,
+		options: BrowserNavigationRecordOptions,
 	) {
 		this.#steps = steps
-		this.#main = main
-		this.#parent = parent
-		this.#frame = frame
-		this.#lifetime = lifetime
-		if (lifetime.aborted) {
-			this.#ended = { reason: lifetime.reason }
+		this.#main = options.main
+		this.#parent = options.parent
+		this.#frame = options.frame
+		this.#lifetime = options.signal
+		if (this.#lifetime.aborted) {
+			this.#ended = { reason: this.#lifetime.reason }
 			return
 		}
 		steps.on('request', this.#requestHandler)
 		steps.on('commit', this.#commitHandler)
 		steps.on('load', this.#loadHandler)
 		steps.on('detach', this.#detachHandler)
-		lifetime.addEventListener('abort', this.#closeHandler, { once: true })
+		this.#lifetime.addEventListener('abort', this.#closeHandler, { once: true })
 	}
 
 	async wait(options?: BrowserCallOptions): Promise<void> {
@@ -202,7 +215,7 @@ export class BrowserNavigationRecord implements BrowserNavigationRecordInterface
 	// frame's first commit when either loader is unknown; and the load of the commit's loader, or a
 	// same-document commit. `done` reports a completed navigation or a selected frame that detached.
 	#select(frames: ReadonlySet<string>, any: boolean): BrowserNavigationSelection {
-		return new BrowserNavigationScan(this.#log, frames, any).reduce<BrowserNavigationSelection>(
+		return new BrowserNavigationScan(this.#log, { frames, any }).reduce<BrowserNavigationSelection>(
 			(_previous, selection) => selection,
 			{ done: false, result: undefined },
 		)

@@ -1,9 +1,30 @@
-import type { BrowserLine, BrowserLineSpan, BrowserTextRange } from './types.js'
+import type {
+	BrowserLine,
+	BrowserLineSpan,
+	BrowserLineWrapInterface,
+	BrowserTextRange,
+} from './types.js'
 import { BROWSER_READ_WIDTH } from './constants.js'
 import { renderBrowserLine, findBrowserWrapSpace, skipBrowserWhitespace } from './helpers.js'
 
-/** Wraps one semantic line while retaining its continuation and reference boundaries. */
-export class BrowserLineWrap extends Iterator<BrowserLine, undefined> {
+/**
+ * Wraps one semantic line while retaining its continuation and reference boundaries.
+ *
+ * @example
+ * ```ts
+ * import { BrowserLineWrap } from '@orkestrel/browser'
+ *
+ * const wrap = new BrowserLineWrap({
+ *   spans: [{ category: 'text', text: 'Open the settings page and review each account.' }],
+ * })
+ * const lines = Array.from(wrap)
+ * console.log(lines.length)
+ * ```
+ */
+export class BrowserLineWrap
+	extends Iterator<BrowserLine, undefined>
+	implements BrowserLineWrapInterface
+{
 	readonly #line: BrowserLine
 	readonly #text: string
 	readonly #references: readonly BrowserTextRange[]

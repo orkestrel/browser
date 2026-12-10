@@ -227,18 +227,11 @@ describe('element protocol and compiler fixtures', () => {
 			const refusals = [held, free].map((fixture) =>
 				captureError(
 					() =>
-						new BrowserPage(
-							fixture.recording,
-							'main',
-							'session-other',
-							undefined,
-							undefined,
-							undefined,
-							undefined,
-							undefined,
-							undefined,
-							createReferenceSequence(),
-						),
+						new BrowserPage(fixture.recording, {
+							target: 'main',
+							session: 'session-other',
+							reference: createReferenceSequence(),
+						}),
 				),
 			)
 
@@ -343,14 +336,12 @@ describe('element protocol and compiler fixtures', () => {
 				title: 'Ready',
 				html: '<p>Ready</p>',
 			})
-			const page = new BrowserPage(
-				client,
-				'target-1',
-				'session-1',
-				undefined,
-				'https://example.test/',
-				'main-1',
-			)
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				url: 'https://example.test/',
+				frame: 'main-1',
+			})
 			emitDocumentReady(transport, page)
 			expect(page.url).toBe('https://example.test/')
 			expect((await page.read()).title).toBe('Ready')
@@ -1369,13 +1360,11 @@ describe('navigation settlement fixtures', () => {
 	it('attaches the child frame on its own session under the main frame and waits for its publication', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		scriptBrowserElements(transport)
-		const page = new BrowserPage(
-			client,
-			'main',
-			'session-main',
-			undefined,
-			'https://example.test/cart',
-		)
+		const page = new BrowserPage(client, {
+			target: 'main',
+			session: 'session-main',
+			url: 'https://example.test/cart',
+		})
 		try {
 			const attaches = createRecorder<[data: string]>()
 			transport.emitter.on('message', attaches.handler)

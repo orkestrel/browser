@@ -62,7 +62,7 @@ export function readBrowserCapture(node: Element): BrowserContentInput {
 		visited: boolean
 	}> = [{ live: node, twin: root, visited: false }]
 	if (rendered) {
-		const ancestors = new BrowserAncestors(node, readBrowserParent)
+		const ancestors = new BrowserAncestors({ node, parent: readBrowserParent })
 		for (const parent of ancestors) {
 			if (parent.ownerDocument !== document) break
 			const child = ancestors.previous ?? node
@@ -187,10 +187,10 @@ export function readBrowserCapture(node: Element): BrowserContentInput {
 						live.firstElementChild)
 					: undefined
 			// Save sibling pointers before pruning invalidates the copied child collections.
-			for (const { child, mirror, element, counterpart } of new BrowserCaptureSiblings(
+			for (const { child, mirror, element, counterpart } of new BrowserCaptureSiblings({
 				live,
 				twin,
-			)) {
+			})) {
 				const excluded =
 					rendered &&
 					((summary !== undefined && child !== summary) || (conditional && child !== branch))
@@ -613,7 +613,7 @@ export function matchesBrowserInvisible(element: Element): boolean {
  * ```
  */
 export function matchesBrowserOmitted(element: Element): boolean {
-	for (const current of new BrowserAncestors(element, readBrowserParent)) {
+	for (const current of new BrowserAncestors({ node: element, parent: readBrowserParent })) {
 		if (matchesBrowserHidden(current)) return true
 	}
 	return false
@@ -745,9 +745,10 @@ export function matchesBrowserPopup(element: Element): boolean {
 	if (BROWSER_CONTEXT_TARGETS.has(keyword)) return false
 	if (keyword === '_blank') return true
 	const selector = `iframe[name="${CSS.escape(target)}"], frame[name="${CSS.escape(target)}"]`
-	for (const frame of new BrowserAncestors<Window>(view, (entry) =>
-		entry.parent === entry ? null : entry.parent,
-	)) {
+	for (const frame of new BrowserAncestors<Window>({
+		node: view,
+		parent: (entry) => (entry.parent === entry ? null : entry.parent),
+	})) {
 		const found = attempt(
 			() => frame.name === target || frame.document.querySelector(selector) !== null,
 		)
@@ -778,7 +779,10 @@ export function matchesBrowserPopup(element: Element): boolean {
  * ```
  */
 export function matchesBrowserActivation(target: Element, label: Element): boolean {
-	for (const current of new BrowserAncestors(target, (entry) => entry.parentElement)) {
+	for (const current of new BrowserAncestors({
+		node: target,
+		parent: (entry) => entry.parentElement,
+	})) {
 		if (current === label) break
 		if (current.matches(BROWSER_INTERACTIVE_CONTENT)) return false
 	}
@@ -824,7 +828,10 @@ export function skipBrowserSubtree(walker: TreeWalker): Node | null {
  * ```
  */
 export function readBrowserBlock(element: Element | null, root: Node): Node {
-	for (const current of new BrowserAncestors(element, (entry) => entry.parentElement)) {
+	for (const current of new BrowserAncestors({
+		node: element,
+		parent: (entry) => entry.parentElement,
+	})) {
 		if (current === root) break
 		if (matchesBrowserBlock(current)) return current
 	}
@@ -1073,9 +1080,10 @@ export function readBrowserCaptureOmission(
 	const slot =
 		child instanceof view.Element || child instanceof view.Text ? child.assignedSlot : null
 	if (slot === null) return true
-	return new BrowserAncestors<Element>(slot, (entry) =>
-		entry === live ? null : readBrowserParent(entry),
-	).reduce(
+	return new BrowserAncestors<Element>({
+		node: slot,
+		parent: (entry) => (entry === live ? null : readBrowserParent(entry)),
+	}).reduce(
 		(omitted, parent) =>
 			parent === live ? omitted : view.getComputedStyle(parent).display === 'none' || omitted,
 		excluded,

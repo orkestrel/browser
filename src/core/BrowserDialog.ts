@@ -1,12 +1,29 @@
 import type {
 	BrowserDialogCategory,
 	BrowserDialogInterface,
+	BrowserDialogOptions,
 	BrowserFrameInterface,
 } from './types.js'
 import { BrowserError } from './errors.js'
+import { isString, literalOf, requiredOption, resolveOptions } from '@orkestrel/contract'
 
 /**
  * Represents one JavaScript dialog awaiting a user decision.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * page.emitter.on('dialog', async (dialog) => {
+ *   console.log(dialog.category, dialog.message, dialog.default)
+ *   await dialog.accept()
+ * })
+ * await page.evaluate('setTimeout(() => alert("hello"), 0)')
+ * await browser.destroy()
+ * ```
  */
 export class BrowserDialog implements BrowserDialogInterface {
 	readonly #frame: BrowserFrameInterface
@@ -16,16 +33,16 @@ export class BrowserDialog implements BrowserDialogInterface {
 	#handled = false
 	#handling = false
 
-	constructor(
-		frame: BrowserFrameInterface,
-		category: BrowserDialogCategory,
-		message: string,
-		value: string,
-	) {
+	constructor(frame: BrowserFrameInterface, options: BrowserDialogOptions) {
+		const resolved = resolveOptions(options, {
+			category: requiredOption(literalOf('alert', 'confirm', 'prompt', 'beforeunload')),
+			message: requiredOption(isString),
+			default: requiredOption(isString),
+		})
 		this.#frame = frame
-		this.#category = category
-		this.#message = message
-		this.#default = value
+		this.#category = resolved.category
+		this.#message = resolved.message
+		this.#default = resolved.default
 	}
 
 	get category(): BrowserDialogCategory {

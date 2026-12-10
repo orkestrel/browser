@@ -1,6 +1,5 @@
-import { BrowserPage } from '../../../src/core/BrowserPage.js'
 import { describe, expect, it } from 'vitest'
-import { createCDPClient } from '@src/core'
+import { BrowserPage, createCDPClient } from '@src/core'
 import { WebSocketCDPTransport } from '@src/server'
 import { requireValue, waitForCondition } from '@orkestrel/test'
 import { createCDPTestServer } from '../../setupServer.js'
@@ -18,7 +17,7 @@ describe('WebMCP over WebSocket', () => {
 		})
 		try {
 			await client.connect()
-			const page = new BrowserPage(client, 'target', 'session', undefined, undefined, 'main')
+			const page = new BrowserPage(client, { target: 'target', session: 'session', frame: 'main' })
 			const registry = page.registry
 			expect(await registry.start()).toBe(true)
 			await waitForCondition('WebMCP tool advertised', () => registry.tool('search') !== undefined)

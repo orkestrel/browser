@@ -8,7 +8,7 @@ describe('BrowserHandle', () => {
 	it('calls functions by value against the retained object', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Runtime.callFunctionOn', { result: { value: 42 } })
-		const handle = new BrowserHandle(client, 'session-1', 'object-1')
+		const handle = new BrowserHandle(client, { session: 'session-1', id: 'object-1' })
 
 		expect(await handle.call('function(value) { return this.count + value }', [2])).toBe(42)
 		expect(transport.sent[0]?.params).toEqual({
@@ -28,7 +28,7 @@ describe('BrowserHandle', () => {
 				result: object.value ? { objectId: 'object-2' } : { value: 1 },
 			})
 		})
-		const handle = new BrowserHandle(client, 'session-1', 'object-1')
+		const handle = new BrowserHandle(client, { session: 'session-1', id: 'object-1' })
 
 		expect((await handle.property('child'))?.id).toBe('object-2')
 		object.value = false
@@ -38,7 +38,7 @@ describe('BrowserHandle', () => {
 	it('disposes idempotently and rejects later operations', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Runtime.releaseObject')
-		const handle = new BrowserHandle(client, 'session-1', 'object-1')
+		const handle = new BrowserHandle(client, { session: 'session-1', id: 'object-1' })
 
 		await handle.destroy()
 		await handle.destroy()

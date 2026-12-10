@@ -28,7 +28,7 @@ import { BrowserStorageManager } from './BrowserStorageManager.js'
 import { BrowserError } from './errors.js'
 import { BROWSER_REFERENCE_PREFIX } from './constants.js'
 import { readBrowserFrames, settleBrowserTeardown, validateBrowserViewport } from './helpers.js'
-import { instanceOf, isRecord, isString, settle } from '@orkestrel/contract'
+import { instanceOf, isRecord, isString, pickDefined, settle } from '@orkestrel/contract'
 import { Emitter, extractKeys } from '@orkestrel/emitter'
 
 // === BrowserContext
@@ -90,20 +90,16 @@ export class BrowserContext implements BrowserContextInterface {
 		this.#writer = options?.writer
 		this.#downloads = options?.downloads
 		this.#allocator = options?.reference
-		this.#emitter = new Emitter({
-			...(options?.on !== undefined ? { on: options.on } : {}),
-			...(options?.error !== undefined ? { error: options.error } : {}),
-		})
-		this.#cookies = new BrowserCookieManager(client, options?.id)
-		this.#permissions = new BrowserPermissionManager(client, options?.id)
-		this.#storage = new BrowserStorageManager(this.#cookies, () => this.pages())
-		this.#emulation = new BrowserEmulationManager(
-			() => this.pages(),
-			options?.emulation,
-			(attach) => {
+		this.#emitter = new Emitter(pickDefined({ on: options?.on, error: options?.error }))
+		this.#cookies = new BrowserCookieManager(client, pickDefined({ context: options?.id }))
+		this.#permissions = new BrowserPermissionManager(client, pickDefined({ context: options?.id }))
+		this.#storage = new BrowserStorageManager(this.#cookies, { pages: () => this.pages() })
+		this.#emulation = new BrowserEmulationManager(() => this.pages(), {
+			...pickDefined({ emulation: options?.emulation }),
+			drive: (attach) => {
 				this.#emulate = attach
 			},
-		)
+		})
 	}
 
 	get emitter(): EmitterInterface<BrowserContextEventMap> {
@@ -341,19 +337,20 @@ export class BrowserContext implements BrowserContextInterface {
 		try {
 			await this.#enableSession(sessionId)
 			const frameId = await this.#mainFrame(sessionId)
-			return new BrowserPage(
-				this.#client,
-				targetId,
-				sessionId,
-				this.#writer,
+			return new BrowserPage(this.#client, {
+				target: targetId,
+				session: sessionId,
+				...pickDefined({
+					writer: this.#writer,
+					context: this.#id,
+					on: options?.on,
+					error: options?.error,
+				}),
 				url,
-				frameId,
-				this.#id,
-				undefined,
-				options,
-				this.#allocator ?? this.#nextReference.bind(this),
+				frame: frameId,
+				reference: this.#allocator ?? this.#nextReference.bind(this),
 				ready,
-			)
+			})
 		} catch (error) {
 			await this.#detachSession(sessionId)
 			throw error

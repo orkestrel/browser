@@ -65,6 +65,7 @@ export class WebSocketCDPTransport implements CDPTransportInterface {
 		return this.#emitter
 	}
 
+	/** Opens the underlying connection. */
 	async start(): Promise<void> {
 		const closing = this.#closing.pending
 		if (closing !== undefined) await closing
@@ -81,6 +82,7 @@ export class WebSocketCDPTransport implements CDPTransportInterface {
 		await this.#starting.execute(() => this.#start())
 	}
 
+	/** Writes one raw text frame to the connection. */
 	async send(data: string): Promise<void> {
 		const socket = this.#socket
 		if (socket === undefined || socket.readyState !== WEBSOCKET_READY_OPEN) {
@@ -91,6 +93,7 @@ export class WebSocketCDPTransport implements CDPTransportInterface {
 		socket.send(data)
 	}
 
+	/** Closes the underlying connection and releases its resources. */
 	async close(): Promise<void> {
 		await this.#closing.execute(() => this.#close())
 	}

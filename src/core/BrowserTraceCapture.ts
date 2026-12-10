@@ -1,19 +1,36 @@
 import type {
 	BrowserFrameInterface,
-	BrowserTraceOptions,
+	BrowserTraceCaptureInterface,
+	BrowserTraceCaptureOptions,
 	BrowserTraceResult,
-	BrowserWriterInterface,
 } from './types.js'
 import { BROWSER_DEFAULT_TIMEOUT_MS } from './constants.js'
 import { concatBytes, readBrowserStreamChunk } from './helpers.js'
 import { BrowserError } from './errors.js'
 import { isString } from '@orkestrel/contract'
 
-/** Owns initialization, stream completion, and cleanup for one trace. */
-export class BrowserTraceCapture {
+/**
+ * Owns initialization, stream completion, and cleanup for one trace.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ * import { BrowserTraceCapture } from '@orkestrel/browser'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * const capture = new BrowserTraceCapture(page, { screenshots: true })
+ * await capture.start()
+ * const result = await capture.stop()
+ * console.log(result.bytes.length, capture.closed)
+ * await browser.destroy()
+ * ```
+ */
+export class BrowserTraceCapture implements BrowserTraceCaptureInterface {
 	readonly #frame: BrowserFrameInterface
-	readonly #writer: BrowserWriterInterface | undefined
-	readonly #options: BrowserTraceOptions | undefined
+	readonly #writer: BrowserTraceCaptureOptions['writer']
+	readonly #options: BrowserTraceCaptureOptions | undefined
 	readonly #categories: readonly string[]
 	readonly #completion = Promise.withResolvers<string>()
 	readonly #ended = Promise.withResolvers<void>()
@@ -21,13 +38,9 @@ export class BrowserTraceCapture {
 	#closed = false
 	readonly #completeHandler = this.#handleComplete.bind(this)
 
-	constructor(
-		frame: BrowserFrameInterface,
-		options: BrowserTraceOptions | undefined,
-		writer: BrowserWriterInterface | undefined,
-	) {
+	constructor(frame: BrowserFrameInterface, options?: BrowserTraceCaptureOptions) {
 		this.#frame = frame
-		this.#writer = writer
+		this.#writer = options?.writer
 		const categories = [...(options?.categories ?? ['devtools.timeline', 'v8.execute'])]
 		if (options?.screenshots === true) {
 			categories.push('disabled-by-default-devtools.screenshot')

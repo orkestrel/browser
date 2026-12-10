@@ -25,6 +25,7 @@ export class InMemoryBrowserJourneyStore implements BrowserJourneyStoreInterface
 	readonly #journeys = new Map<string, BrowserJourneyRevision>()
 	readonly #revisions = new Map<string, number>()
 
+	/** Returns the journey saved under `name` with its revision, or `undefined` when none is saved. */
 	async get(
 		name: string,
 		options?: BrowserStoreOptions,
@@ -34,6 +35,7 @@ export class InMemoryBrowserJourneyStore implements BrowserJourneyStoreInterface
 		return structuredClone(this.#journeys.get(name))
 	}
 
+	/** Saves the journey under its name with the next revision and returns it. */
 	async set(
 		journey: BrowserJourney,
 		options?: BrowserJourneyWriteOptions,
@@ -56,12 +58,14 @@ export class InMemoryBrowserJourneyStore implements BrowserJourneyStoreInterface
 		return structuredClone(saved)
 	}
 
+	/** Removes the journey saved under `name`; a missing name is a no-op. */
 	async delete(name: string, options?: BrowserStoreOptions): Promise<void> {
 		options?.signal?.throwIfAborted()
 		validateBrowserJourneyName(name)
 		this.#journeys.delete(name)
 	}
 
+	/** Returns one page of the saved journeys sorted by name, with the entries it could not read in `faults`. */
 	async list(options?: BrowserStorePageOptions): Promise<BrowserStorePage<BrowserJourneyRevision>> {
 		options?.signal?.throwIfAborted()
 		const entries = [...this.#journeys.entries()]

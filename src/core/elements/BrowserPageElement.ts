@@ -1,8 +1,7 @@
-import type { BrowserOutlineNode } from '../types.js'
-import type { BrowserElementManagerInput } from '../types.js'
 import type {
 	BrowserCallOptions,
 	BrowserElementGeometry,
+	BrowserPageElementInput,
 	BrowserPageElementInterface,
 	BrowserPoint,
 	BrowserQuad,
@@ -38,35 +37,24 @@ import { isArray, isError, isInteger, isNumber, isRecord, isString } from '@orke
 
 /**
  * Drives a referenced DOM element through its document's isolated world and the page input stream.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * const [link] = await page.elements.find({ css: 'a' })
+ * console.log(link?.reference, link?.frame)
+ * await link?.click()
+ * await browser.destroy()
+ * ```
  */
 export class BrowserPageElement implements BrowserPageElementInterface {
-	readonly #input: BrowserElementManagerInput & {
-		readonly description: () => BrowserOutlineNode
-		readonly node: BrowserOutlineNode & { readonly reference: string }
-		readonly backend: number
-		readonly frame: string
-		readonly current: () => boolean
-		readonly point: (
-			frame: string,
-			point: BrowserPoint,
-			options?: BrowserCallOptions,
-		) => Promise<BrowserPoint>
-	}
+	readonly #input: BrowserPageElementInput
 
-	constructor(
-		input: BrowserElementManagerInput & {
-			readonly description: () => BrowserOutlineNode
-			readonly node: BrowserOutlineNode & { readonly reference: string }
-			readonly backend: number
-			readonly frame: string
-			readonly current: () => boolean
-			readonly point: (
-				frame: string,
-				point: BrowserPoint,
-				options?: BrowserCallOptions,
-			) => Promise<BrowserPoint>
-		},
-	) {
+	constructor(input: BrowserPageElementInput) {
 		this.#input = input
 	}
 

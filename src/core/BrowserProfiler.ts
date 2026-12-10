@@ -7,6 +7,20 @@ import { isInteger } from '@orkestrel/contract'
  * Records sampled JavaScript CPU profiles over one frame's Profiler domain.
  *
  * @remarks The owner exposes this entity through `page.diagnostics.profiler`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * await page.diagnostics.profiler.start()
+ * await page.evaluate('for (let i = 0; i < 1e6; i++) Math.sqrt(i)')
+ * const profile = await page.diagnostics.profiler.stop()
+ * console.log(profile.nodes.length, profile.samples.length)
+ * await browser.destroy()
+ * ```
  */
 export class BrowserProfiler implements BrowserProfilerInterface {
 	readonly #frame: BrowserFrameInterface

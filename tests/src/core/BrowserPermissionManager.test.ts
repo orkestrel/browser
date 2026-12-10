@@ -40,7 +40,7 @@ describe('BrowserPermissionManager', () => {
 	it('carries an explicit origin and the owning context into every frame', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Browser.setPermission')
-		const permissions = new BrowserPermissionManager(client, 'context-1')
+		const permissions = new BrowserPermissionManager(client, { context: 'context-1' })
 
 		await permissions.grant(['geolocation'], 'https://example.com')
 
@@ -68,7 +68,7 @@ describe('BrowserPermissionManager', () => {
 	it('resets with the owning context and without one', async () => {
 		const scoped = await createConnectedCDPClient()
 		replyOk(scoped.transport, 'Browser.resetPermissions')
-		await new BrowserPermissionManager(scoped.client, 'context-1').clear()
+		await new BrowserPermissionManager(scoped.client, { context: 'context-1' }).clear()
 
 		const global = await createConnectedCDPClient()
 		replyOk(global.transport, 'Browser.resetPermissions')

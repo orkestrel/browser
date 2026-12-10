@@ -17,7 +17,7 @@ describe('BrowserEmulationManager', () => {
 			'Network.emulateNetworkConditions',
 		])
 			replyOk(transport, method)
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const emulation = new BrowserEmulationManager(() => [page])
 		try {
 			await emulation.apply({
@@ -56,9 +56,9 @@ describe('BrowserEmulationManager', () => {
 		]) {
 			replyOk(transport, method)
 		}
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const drivers = createRecorder<[(page: BrowserPageInterface) => Promise<void>]>()
-		const emulation = new BrowserEmulationManager(() => [page], undefined, drivers.handler)
+		const emulation = new BrowserEmulationManager(() => [page], { drive: drivers.handler })
 
 		await emulation.apply({
 			viewport: {
@@ -108,9 +108,9 @@ describe('BrowserEmulationManager', () => {
 		]) {
 			replyOk(transport, method)
 		}
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const drivers = createRecorder<[(page: BrowserPageInterface) => Promise<void>]>()
-		const emulation = new BrowserEmulationManager(() => [page], undefined, drivers.handler)
+		const emulation = new BrowserEmulationManager(() => [page], { drive: drivers.handler })
 
 		await emulation.apply({ offline: true, headers: { 'x-test': 'one' } })
 
@@ -134,9 +134,9 @@ describe('BrowserEmulationManager', () => {
 		]) {
 			replyOk(transport, method)
 		}
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const drivers = createRecorder<[(page: BrowserPageInterface) => Promise<void>]>()
-		const emulation = new BrowserEmulationManager(() => [page], undefined, drivers.handler)
+		const emulation = new BrowserEmulationManager(() => [page], { drive: drivers.handler })
 
 		await emulation.apply({ offline: true, headers: { 'x-test': 'one' } })
 		await emulation.apply({ locale: 'fr-FR' })
@@ -158,8 +158,11 @@ describe('BrowserEmulationManager', () => {
 		replyOk(transport, 'Emulation.setLocaleOverride')
 		const pages: BrowserPage[] = []
 		const drivers = createRecorder<[(page: BrowserPageInterface) => Promise<void>]>()
-		const emulation = new BrowserEmulationManager(() => pages, { locale: 'de-DE' }, drivers.handler)
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const emulation = new BrowserEmulationManager(() => pages, {
+			emulation: { locale: 'de-DE' },
+			drive: drivers.handler,
+		})
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		expect('attach' in emulation).toBe(false)
 		await requireValue(drivers.calls[0]?.[0])(page)
@@ -173,9 +176,12 @@ describe('BrowserEmulationManager', () => {
 			if (message.params?.['locale'] === 'fr-FR') transport.fail(message.id, 'locale failed')
 			else transport.reply(message.id, {})
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const drivers = createRecorder<[(page: BrowserPageInterface) => Promise<void>]>()
-		const emulation = new BrowserEmulationManager(() => [], { locale: 'fr-FR' }, drivers.handler)
+		const emulation = new BrowserEmulationManager(() => [], {
+			emulation: { locale: 'fr-FR' },
+			drive: drivers.handler,
+		})
 
 		expect('attach' in emulation).toBe(false)
 		await expect(requireValue(drivers.calls[0]?.[0])(page)).rejects.toThrow('locale failed')
@@ -189,9 +195,9 @@ describe('BrowserEmulationManager', () => {
 
 	it('rejects invalid viewport and geolocation bounds before partial application', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const drivers = createRecorder<[(page: BrowserPageInterface) => Promise<void>]>()
-		const emulation = new BrowserEmulationManager(() => [page], undefined, drivers.handler)
+		const emulation = new BrowserEmulationManager(() => [page], { drive: drivers.handler })
 
 		await expect(emulation.apply({ viewport: { width: 0, height: 600 } })).rejects.toSatisfy(
 			isBrowserError,
@@ -207,9 +213,9 @@ describe('BrowserEmulationManager', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Emulation.setLocaleOverride')
 		replyOk(transport, 'Emulation.setTimezoneOverride')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const drivers = createRecorder<[(page: BrowserPageInterface) => Promise<void>]>()
-		const emulation = new BrowserEmulationManager(() => [page], undefined, drivers.handler)
+		const emulation = new BrowserEmulationManager(() => [page], { drive: drivers.handler })
 
 		await emulation.apply({ timezone: 'Europe/Paris' })
 		await emulation.apply({ locale: 'fr-FR' })
@@ -235,9 +241,9 @@ describe('BrowserEmulationManager', () => {
 			}
 			transport.reply(message.id, {})
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const drivers = createRecorder<[(page: BrowserPageInterface) => Promise<void>]>()
-		const emulation = new BrowserEmulationManager(() => [page], undefined, drivers.handler)
+		const emulation = new BrowserEmulationManager(() => [page], { drive: drivers.handler })
 		await emulation.apply({ locale: 'de-DE' })
 
 		await expect(emulation.apply({ locale: 'fr-FR' })).rejects.toThrow('locale failed')

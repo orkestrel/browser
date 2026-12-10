@@ -30,55 +30,11 @@ const MODULES = Object.freeze({
 /**
  * Declarations deliberately kept out of the barrel, as `computeSymbolKey` strings.
  *
- * A class that one-class-per-file evicted from its single consumer cannot become a
- * local, so it stays exported without being public. Naming it here is what makes that
- * intentional rather than forgotten — and the assertion that follows it fails when a name
- * here stops being stranded, so the list cannot rot.
+ * Every class is barreled, so the list is empty. A name added here stays exported without
+ * being public, and the assertion that follows it fails when a name here stops being
+ * stranded, so the list cannot rot.
  */
-const INTERNAL: readonly string[] = Object.freeze([
-	'class BrowserClock',
-	'class BrowserCookieManager',
-	'class BrowserEmulationManager',
-	'class BrowserHARManager',
-	'class BrowserNetworkManager',
-	'class BrowserKeyboard',
-	'class BrowserMouse',
-	'class BrowserTouch',
-	'class BrowserNavigationManager',
-	'class BrowserPermissionManager',
-	'class BrowserScriptManager',
-	'class BrowserStorageManager',
-	'class BrowserTrace',
-	'class BrowserTraceCapture',
-	'class BrowserErrorContext',
-	'class BrowserPopupArrivals',
-	'class BrowserJourneyRecord',
-	'class BrowserCoverage',
-	'class BrowserPerformance',
-	'class BrowserProfiler',
-	'class BrowserDiagnostics',
-	'class BrowserAccessibility',
-	'class BrowserPage',
-	'class BrowserFrame',
-	'class BrowserJourneyToolset',
-	'class BrowserPageElement',
-	'class BrowserElementManager',
-	'class BrowserDOMElement',
-	'class BrowserDOMElementManager',
-	'class BrowserDialog',
-	'class BrowserDownload',
-	'class BrowserWebSocket',
-	'class BrowserCodegen',
-	'class BrowserRouteManager',
-	'class BrowserFileChooser',
-	'class BrowserHandle',
-	'class BrowserHold',
-	'class FileBrowserStore',
-	'class BrowserNavigationRecord',
-	'class BrowserRegistry',
-	'class BrowserRoute',
-	'class BrowserWorker',
-])
+const INTERNAL: readonly string[] = Object.freeze([])
 /** The heading every fence driving the toolset with a small model sits under. */
 const SMALL_MODEL_TITLE = 'Drive a page with a small model'
 /**
@@ -271,15 +227,6 @@ await new GuideCommand({
 		])
 			expect(journeys).toContain('interface ' + name)
 	})
-	it('publishes manager interfaces while keeping their constructors internal', async () => {
-		const core = await import('@src/core')
-		const statement = requireValue(files[GUIDE_SPEC]).split('### Connect')[0]
-		for (const key of INTERNAL.slice(0, 18)) {
-			const name = key.replace('class ', '')
-			expect(name in core, name).toBe(false)
-			expect(statement).toContain('`' + name + '`')
-		}
-	})
 	it('places protocol decoders and compilers in the protocol concept table', () => {
 		const markdown = requireValue(files[GUIDE_SPEC]).replaceAll('\r\n', '\n')
 		const core = requireValue(markdown.split('### Core\n')[1]?.split('### Server\n')[0])
@@ -306,9 +253,6 @@ await new GuideCommand({
 			'BrowserLoaderFunction',
 			'BrowserElementPointFunction',
 			'BrowserToolsetHandler',
-			'BrowserJourneyToolsetInterface',
-			'BrowserDOMElementInput',
-			'BrowserDOMElementManagerInput',
 			'BrowserWalkOptions',
 			'assertBrowserPage',
 			'createBrowserHAREntry',
@@ -1501,6 +1445,9 @@ void [wrapper, origins, isolated, creation, identity]
 		it('names no symbol internal that the barrel already exports', () => {
 			const stranded = findMissingSymbols(source.exports(), source.surface())
 			expect(INTERNAL.filter((key) => !stranded.includes(key))).toEqual([])
+		})
+		it('documents every declaration with a complete doc block', () => {
+			expect(report.declarations.filter((finding) => finding.spec === entry.spec)).toEqual([])
 		})
 		it('re-exports only direct declarations', () => {
 			expect(findMissingSymbols(source.surface(), source.exports())).toEqual([])

@@ -8,6 +8,19 @@ import { isFiniteNumber, settle } from '@orkestrel/contract'
  * Controls the Chromium virtual-time budget for deterministic page timers.
  *
  * @remarks The owner exposes this entity through `page.clock`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * await page.clock.start(Date.UTC(2030, 0, 1))
+ * await page.clock.advance(1_000)
+ * await page.clock.stop()
+ * await browser.destroy()
+ * ```
  */
 export class BrowserClock implements BrowserClockInterface {
 	readonly #frame: BrowserFrameInterface

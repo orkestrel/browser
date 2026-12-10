@@ -32,7 +32,7 @@ declare module 'vitest' {
 export const REMOTE_ORIGINS_FLAG = '--remote-allow-origins=*'
 
 /** Holds one Chromium the global setup launched and the endpoint it serves. */
-export interface BrowserEndpointInterface {
+export interface ServiceBrowserInterface {
 	/** The browser-level CDP WebSocket endpoint. */
 	readonly endpoint: string
 	/** Terminates the browser and removes its profile. */
@@ -56,7 +56,7 @@ export interface BrowserServiceModuleInterface {
 /** Launches Chromium browsers through this package's own `createBrowser`. */
 export interface BrowserLauncherInterface {
 	/** Launches one headless Chromium with the given flags added to the service flags. */
-	launch(args: readonly string[]): Promise<BrowserEndpointInterface>
+	launch(args: readonly string[]): Promise<ServiceBrowserInterface>
 	/**
 	 * Reports whether the isolated module graph still watches workspace files: `true` while its
 	 * runner is open, `false` after `close` released it.
@@ -134,7 +134,7 @@ export async function createBrowserLauncher(
 			)
 		}
 		return {
-			launch(args: readonly string[]): Promise<BrowserEndpointInterface> {
+			launch(args: readonly string[]): Promise<ServiceBrowserInterface> {
 				return launchBrowserEndpoint(server, service, args)
 			},
 			get watching(): boolean {
@@ -172,7 +172,7 @@ export async function launchBrowserEndpoint(
 	service: BrowserServiceModuleInterface,
 	args: readonly string[],
 	profile: ScratchInterface = createScratch({ prefix: 'orkestrel-browser-global-' }),
-): Promise<BrowserEndpointInterface> {
+): Promise<ServiceBrowserInterface> {
 	const teardown = createTeardown()
 	teardown.add(() => profile.destroy())
 	try {

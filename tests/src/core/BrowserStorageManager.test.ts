@@ -13,14 +13,14 @@ describe('BrowserStorageManager', () => {
 			local: [{ name: 'theme', value: 'dark' }],
 			session: [{ name: 'nonce', value: 'one' }],
 		})
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			'https://example.com/app',
-		)
-		const storage = new BrowserStorageManager(new BrowserCookieManager(client), () => [page])
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: 'https://example.com/app',
+		})
+		const storage = new BrowserStorageManager(new BrowserCookieManager(client), {
+			pages: () => [page],
+		})
 
 		await expect(storage.snapshot()).resolves.toEqual({
 			cookies: [],
@@ -38,8 +38,14 @@ describe('BrowserStorageManager', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Storage.setCookies')
 		scriptEvaluate(transport, (expression) => expression.includes('localStorage.setItem'), true)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, 'https://example.com/')
-		const storage = new BrowserStorageManager(new BrowserCookieManager(client), () => [page])
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: 'https://example.com/',
+		})
+		const storage = new BrowserStorageManager(new BrowserCookieManager(client), {
+			pages: () => [page],
+		})
 
 		await storage.restore({
 			cookies: [{ name: 'token', value: 'x', domain: 'example.com', path: '/' }],
@@ -65,7 +71,7 @@ describe('BrowserStorageManager', () => {
 	it('rejects an origin that has no attached page without mutating storage', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Storage.getCookies', { cookies: [] })
-		const storage = new BrowserStorageManager(new BrowserCookieManager(client), () => [])
+		const storage = new BrowserStorageManager(new BrowserCookieManager(client), { pages: () => [] })
 
 		await expect(storage.snapshot({ origins: ['https://missing.test'] })).rejects.toSatisfy(
 			isBrowserError,
@@ -75,7 +81,7 @@ describe('BrowserStorageManager', () => {
 
 	it('rejects non-HTTP origins before mutating cookies or page storage', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const storage = new BrowserStorageManager(new BrowserCookieManager(client), () => [])
+		const storage = new BrowserStorageManager(new BrowserCookieManager(client), { pages: () => [] })
 
 		await expect(
 			storage.restore({
@@ -91,8 +97,14 @@ describe('BrowserStorageManager', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Storage.clearCookies')
 		scriptEvaluate(transport, (expression) => expression.includes('sessionStorage.clear()'), true)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, 'https://example.com/')
-		const storage = new BrowserStorageManager(new BrowserCookieManager(client), () => [page])
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: 'https://example.com/',
+		})
+		const storage = new BrowserStorageManager(new BrowserCookieManager(client), {
+			pages: () => [page],
+		})
 
 		await storage.clear('https://example.com')
 

@@ -5,6 +5,7 @@ import type {
 	BrowserRouteContinueOptions,
 	BrowserRouteFulfillOptions,
 	BrowserRouteInterface,
+	BrowserRouteOptions,
 } from './types.js'
 import { browserHeadersToProtocol } from './helpers.js'
 import { BrowserError } from './errors.js'
@@ -12,18 +13,32 @@ import { isInteger, isString } from '@orkestrel/contract'
 
 /**
  * Represents one paused request that can be aborted, continued, or fulfilled exactly once.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'about:blank' })
+ * await page.network.routes.add({ url: '**' + '/api/**' }, async (route) => {
+ *   console.log(route.id, route.request.url)
+ *   await route.fulfill({ status: 200, body: '{}' })
+ * })
+ * await browser.destroy()
+ * ```
  */
 export class BrowserRoute implements BrowserRouteInterface {
 	readonly #frame: BrowserFrameInterface
 	readonly #id: string
-	readonly #request: BrowserRequest
+	readonly #request: BrowserRouteOptions['request']
 	#handled = false
 	#handling = false
 
-	constructor(frame: BrowserFrameInterface, id: string, request: BrowserRequest) {
+	constructor(frame: BrowserFrameInterface, options: BrowserRouteOptions) {
 		this.#frame = frame
-		this.#id = id
-		this.#request = request
+		this.#id = options.request.id
+		this.#request = options.request
 	}
 
 	get id(): string {

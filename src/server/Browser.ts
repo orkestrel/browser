@@ -1141,8 +1141,9 @@ export class Browser implements BrowserInterface {
 		final = false,
 	): Promise<boolean> {
 		const exited = this.#waitForProcessWithin(process, timeout)
-		const drained = new BrowserProcessDrain(this.#inspectRemainder.bind(this, process), timeout)
-			.result
+		const drained = new BrowserProcessDrain(this.#inspectRemainder.bind(this, process), {
+			timeout,
+		}).result
 		const results = await Promise.all([exited, drained])
 		return results[0] && (results[1] === true || (final && results[1] === undefined))
 	}

@@ -2,10 +2,11 @@ import type {
 	BrowserLine,
 	BrowserJourney,
 	BrowserJourneyEdit,
-	BrowserJourneyOptions,
 	BrowserJourneyRevision,
 	BrowserJourneyStoreInterface,
 	BrowserJourneyTarget,
+	BrowserJourneyToolsetInterface,
+	BrowserJourneyToolsetOptions,
 	BrowserRecorderInterface,
 	BrowserRun,
 	BrowserRunStoreInterface,
@@ -14,14 +15,23 @@ import type {
 	BrowserToolsetInterface,
 } from './types.js'
 import type { ToolContext, ToolInterface } from '@orkestrel/tool'
+import type { OptionFault } from '@orkestrel/contract'
 import {
 	attempt,
+	defaultOption,
 	isArray,
 	isBoolean,
 	isError,
+	isFunction,
+	isNumber,
+	isObject,
 	isRecord,
 	isSafeInteger,
 	isString,
+	optionFaultToError,
+	optionalOption,
+	requiredOption,
+	resolveOptions,
 } from '@orkestrel/contract'
 import { createTool } from '@orkestrel/tool'
 import {
@@ -91,10 +101,26 @@ import {
  * `destroy()` aborts the active replay and waits for it to finish, stops a recording without
  * saving it, and removes the journey tools the manager still holds under the instances it added.
  *
+ * @example
+ * ```ts
+ * import { BrowserJourneyToolset, createBrowserToolset, createInMemoryBrowserJourneyStore } from '@orkestrel/browser'
+ * import { createBrowser } from '@orkestrel/browser/server'
+ * import { createToolManager } from '@orkestrel/tool'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * const toolset = createBrowserToolset(page, { tools: createToolManager() })
+ * const journeys = new BrowserJourneyToolset(toolset, { store: createInMemoryBrowserJourneyStore() })
+ * console.log(journeys.recording, journeys.replaying)
+ * await journeys.destroy()
+ * await toolset.destroy()
+ * await browser.destroy()
+ * ```
  */
-export class BrowserJourneyToolset {
+export class BrowserJourneyToolset implements BrowserJourneyToolsetInterface {
 	readonly #toolset: BrowserToolsetInterface
-	readonly #notes: (() => string) | undefined
+	readonly #notes: BrowserJourneyToolsetOptions['notes']
 	readonly #store: BrowserJourneyStoreInterface
 	readonly #runs: BrowserRunStoreInterface | undefined
 	readonly #readonly: boolean
@@ -106,18 +132,22 @@ export class BrowserJourneyToolset {
 	readonly #replays = new Map<string, Promise<string>>()
 	#destroying: Promise<void> | undefined
 
-	constructor(
-		toolset: BrowserToolsetInterface,
-		options: BrowserJourneyOptions,
-		notes?: () => string,
-	) {
-		const limit = options.limit ?? toolset.limit
-		if (!isSafeInteger(limit) || limit < 1) {
-			throw new BrowserError('ARGUMENT', 'The journeys limit must be a positive integer', {
-				subject: 'journey',
-				limit,
-			})
-		}
+	constructor(toolset: BrowserToolsetInterface, options: BrowserJourneyToolsetOptions) {
+		const resolved = resolveOptions(
+			options,
+			{
+				store: requiredOption(isObject),
+				runs: optionalOption(isObject),
+				readonly: defaultOption(isBoolean, false),
+				limit: defaultOption(isSafeInteger, toolset.limit),
+				notes: optionalOption(isFunction),
+			},
+			{
+				door: 'BrowserJourneyToolset',
+				refuse: this.#refuseOption.bind(this),
+				check: this.#checkOptions.bind(this),
+			},
+		)
 		const held = BROWSER_JOURNEY_TOOL_NAMES.find((name) => toolset.tools.tool(name) !== undefined)
 		if (held !== undefined) {
 			throw new BrowserError(
@@ -127,11 +157,11 @@ export class BrowserJourneyToolset {
 			)
 		}
 		this.#toolset = toolset
-		this.#notes = notes
+		this.#notes = options.notes
 		this.#store = options.store
 		this.#runs = options.runs
-		this.#readonly = options.readonly === true
-		this.#limit = Math.min(limit, BROWSER_TOOL_LIMIT)
+		this.#readonly = resolved.readonly
+		this.#limit = Math.min(resolved.limit, BROWSER_TOOL_LIMIT)
 		this.#tools = Object.freeze([
 			this.#create('record', this.#record.bind(this)),
 			this.#create('save', this.#save.bind(this)),
@@ -146,6 +176,24 @@ export class BrowserJourneyToolset {
 
 	get recording(): string | undefined {
 		return this.#session?.closed === false ? this.#session.name : undefined
+	}
+
+	#refuseOption(fault: OptionFault): Error {
+		return fault.key === 'limit'
+			? new BrowserError('ARGUMENT', 'The journeys limit must be a positive integer', {
+					subject: 'journey',
+					limit: isNumber(fault.received) ? fault.received : String(fault.received),
+				})
+			: optionFaultToError(fault, 'BrowserJourneyToolset')
+	}
+
+	#checkOptions(resolved: { readonly limit: number }): void {
+		if (resolved.limit < 1) {
+			throw new BrowserError('ARGUMENT', 'The journeys limit must be a positive integer', {
+				subject: 'journey',
+				limit: resolved.limit,
+			})
+		}
 	}
 
 	get replaying(): string | undefined {
@@ -275,11 +323,10 @@ export class BrowserJourneyToolset {
 				{ subject: 'toolset', key: 'journey' },
 			)
 		}
-		const capture = new BrowserJourneyRecord(
-			name,
-			this.#openRecorder.bind(this, name, signal),
+		const capture = new BrowserJourneyRecord(name, {
+			open: this.#openRecorder.bind(this, name, signal),
 			signal,
-		)
+		})
 		this.#session = capture
 		await capture.start()
 		return this.#view(
@@ -380,7 +427,7 @@ export class BrowserJourneyToolset {
 	async #listing(signal: AbortSignal): Promise<readonly BrowserLine[]> {
 		const lines: BrowserLine[] = []
 		const faults = new Set<string>()
-		for await (const page of new BrowserJourneyPages(this.#store, signal, true)) {
+		for await (const page of new BrowserJourneyPages(this.#store, { signal, empty: true })) {
 			const listings = page.entries.map((entry) => renderBrowserJourney(entry.journey))
 			for (const fault of page.faults) {
 				if (faults.has(fault.name)) continue
@@ -496,7 +543,7 @@ export class BrowserJourneyToolset {
 	async #selectJourney(signal: AbortSignal): Promise<string> {
 		const entries: BrowserJourneyRevision[] = []
 		const faults: BrowserStoreFault[] = []
-		for await (const page of new BrowserJourneyPages(this.#store, signal, false)) {
+		for await (const page of new BrowserJourneyPages(this.#store, { signal, empty: false })) {
 			entries.push(...page.entries)
 			faults.push(...page.faults)
 		}

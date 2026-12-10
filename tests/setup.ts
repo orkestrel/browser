@@ -1662,13 +1662,12 @@ export function openBrowserNavigationRecord(
 	steps: Emitter<BrowserNavigationEventMap> = new Emitter(),
 ): BrowserNavigationRecordFixture {
 	const lifetime = new AbortController()
-	const record = new BrowserNavigationRecord(
-		steps,
-		'main',
-		BROWSER_RECORD_PARENTS.get.bind(BROWSER_RECORD_PARENTS),
+	const record = new BrowserNavigationRecord(steps, {
+		main: 'main',
+		parent: BROWSER_RECORD_PARENTS.get.bind(BROWSER_RECORD_PARENTS),
 		frame,
-		lifetime.signal,
-	)
+		signal: lifetime.signal,
+	})
 	return { steps, lifetime, record }
 }
 
@@ -1685,7 +1684,7 @@ export interface AttachedPageFixture extends ConnectedCDPFixture {
  */
 export async function createAttachedPage(session = 'session-1'): Promise<AttachedPageFixture> {
 	const { client, transport } = await createConnectedCDPClient()
-	return { client, transport, page: new BrowserPage(client, 'target-1', session) }
+	return { client, transport, page: new BrowserPage(client, { target: 'target-1', session }) }
 }
 
 /**
@@ -1701,18 +1700,11 @@ export async function createDiscoveringPage(
 ): Promise<AttachedPageFixture> {
 	const { client, transport } = await createConnectedCDPClient()
 	scriptCDPAttach(transport, 'popup-session', undefined, withheld)
-	const page = new BrowserPage(
-		client,
-		'target-1',
-		'session-1',
-		undefined,
-		undefined,
-		undefined,
-		undefined,
-		undefined,
-		undefined,
-		createReferenceSequence(),
-	)
+	const page = new BrowserPage(client, {
+		target: 'target-1',
+		session: 'session-1',
+		reference: createReferenceSequence(),
+	})
 	return { client, transport, page }
 }
 
@@ -2605,18 +2597,12 @@ export async function createBrowserElementFixture(
 	scriptBrowserElements(transport, options)
 	const recording = new RecordingCDPClient(client)
 	if (options?.held === true) replyOk(transport, 'Target.setDiscoverTargets')
-	const page = new BrowserPage(
-		recording,
-		'main',
-		'session-main',
-		undefined,
-		'https://example.test/cart',
-		undefined,
-		undefined,
-		undefined,
-		undefined,
-		options?.held === true ? createReferenceSequence() : undefined,
-	)
+	const page = new BrowserPage(recording, {
+		target: 'main',
+		session: 'session-main',
+		url: 'https://example.test/cart',
+		...(options?.held === true ? { reference: createReferenceSequence() } : {}),
+	})
 	if (options?.local !== true) await attachBrowserElementChild(transport, page)
 	if (options?.loaderless === true) return { client, transport, page, recording }
 	transport.event(
@@ -3327,8 +3313,11 @@ export async function createStartedCodegen(
 	replyOk(transport, 'Runtime.removeBinding')
 
 	const attachments: Array<(session: string) => Promise<void>> = []
-	const codegen = new BrowserCodegen(client, session, undefined, undefined, (attach) => {
-		attachments.push(attach)
+	const codegen = new BrowserCodegen(client, {
+		session,
+		drive: (attach) => {
+			attachments.push(attach)
+		},
 	})
 	const attach = attachments[0]
 	if (attach === undefined) throw new Error('Missing recorder attachment')

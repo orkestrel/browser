@@ -42,6 +42,20 @@ import { isArray, isError, isInteger, isRecord, isString } from '@orkestrel/cont
  * A document replacement drops its bindings. A unique link with the same role, accessible name,
  * and resolved href in consecutive documents of this tab keeps its reference when captured again.
  * `input.steps` carries only the steps of each frame's owning session.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * const outline = await page.elements.outline()
+ * console.log(outline.title, outline.lines.length)
+ * const [first] = await page.elements.find({ css: 'a' })
+ * await first?.click()
+ * await browser.destroy()
+ * ```
  */
 export class BrowserElementManager implements BrowserElementManagerInterface<BrowserPageElementInterface> {
 	readonly #input: BrowserElementManagerInput

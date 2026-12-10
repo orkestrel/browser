@@ -10,6 +10,18 @@ import { readBrowserAccessibility, validateBrowserAccessibilityOptions } from '.
  * Captures Chromium Accessibility-domain snapshots for one page.
  *
  * @remarks The owner exposes this entity through `page.accessibility`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * const snapshot = await page.accessibility.snapshot()
+ * console.log(snapshot.roots.length, snapshot.nodes.length)
+ * await browser.destroy()
+ * ```
  */
 export class BrowserAccessibility implements BrowserAccessibilityInterface {
 	readonly #frame: BrowserFrameInterface

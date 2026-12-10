@@ -1,7 +1,5 @@
-import type { BrowserEpochFunction } from '@src/core'
-import type { BrowserElementInterface } from '@src/core'
 import type { BrowserCallOptions, BrowserContentInterface } from '@src/core'
-import type { BrowserDOMElementInterface } from '../types.js'
+import type { BrowserDOMElementInput, BrowserDOMElementInterface } from '../types.js'
 import { isString } from '@orkestrel/contract'
 import {
 	BrowserError,
@@ -38,23 +36,26 @@ import {
  * capture, and a dropped reference keeps its last capture. Every action on an element removed
  * from its document, collected, or held across a navigation reports `GONE`.
  *
+ * @example
+ * ```ts
+ * import { BrowserDOMElement } from '@orkestrel/browser/browser'
+ *
+ * const button = document.body.appendChild(document.createElement('button'))
+ * button.textContent = 'Save'
+ * const element = new BrowserDOMElement({
+ *   reference: '@e1',
+ *   description: () => ({ role: 'button', name: 'Save' }),
+ *   node: new WeakRef(button),
+ *   current: () => true,
+ *   navigation: () => 0,
+ * })
+ * await element.click()
+ * ```
  */
 export class BrowserDOMElement implements BrowserDOMElementInterface {
-	readonly #input: {
-		readonly reference: string
-		readonly description: () => Pick<BrowserElementInterface, 'role' | 'name'>
-		readonly node: WeakRef<Element>
-		readonly current: () => boolean
-		readonly navigation: BrowserEpochFunction
-	}
+	readonly #input: BrowserDOMElementInput
 
-	constructor(input: {
-		readonly reference: string
-		readonly description: () => Pick<BrowserElementInterface, 'role' | 'name'>
-		readonly node: WeakRef<Element>
-		readonly current: () => boolean
-		readonly navigation: BrowserEpochFunction
-	}) {
+	constructor(input: BrowserDOMElementInput) {
 		this.#input = input
 	}
 

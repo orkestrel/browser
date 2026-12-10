@@ -1,6 +1,5 @@
 import type {
 	BrowserCallOptions,
-	BrowserEpochFunction,
 	BrowserElementInterface,
 	BrowserElementManagerInterface,
 	BrowserElementQuery,
@@ -9,7 +8,7 @@ import type {
 	BrowserOutlineNode,
 	BrowserOutlineOptions,
 } from '@src/core'
-import type { BrowserDOMElementInterface } from '../types.js'
+import type { BrowserDOMElementInterface, BrowserDOMElementManagerInput } from '../types.js'
 import { attempt, isInteger } from '@orkestrel/contract'
 import {
 	BROWSER_INTERACTIVE_ROLES,
@@ -68,13 +67,25 @@ import {
  * at the next observed mutation or `load`, so a match inserted there with no other observed
  * change is not seen before the deadline.
  *
+ * @example
+ * ```ts
+ * import { BrowserDOMElementManager } from '@orkestrel/browser/browser'
+ *
+ * document.body.innerHTML = '<button>Save</button>'
+ * const release = new AbortController()
+ * const manager = new BrowserDOMElementManager({
+ *   document: () => document,
+ *   navigation: () => 0,
+ *   signal: release.signal,
+ * })
+ * const outline = await manager.outline()
+ * const buttons = await manager.find({ role: 'button' })
+ * await buttons[0]?.click()
+ * release.abort()
+ * ```
  */
 export class BrowserDOMElementManager implements BrowserElementManagerInterface<BrowserDOMElementInterface> {
-	readonly #input: {
-		readonly document: () => Document
-		readonly navigation: BrowserEpochFunction
-		readonly signal: AbortSignal
-	}
+	readonly #input: BrowserDOMElementManagerInput
 	readonly #records = new Map<
 		string,
 		{ readonly node: WeakRef<Element>; readonly element: BrowserDOMElement }
@@ -89,14 +100,11 @@ export class BrowserDOMElementManager implements BrowserElementManagerInterface<
 	#count = 0
 	#positions = new WeakMap<Node, string>()
 
-	constructor(input: {
-		readonly document: () => Document
-		readonly navigation: BrowserEpochFunction
-		readonly signal: AbortSignal
-	}) {
+	constructor(input: BrowserDOMElementManagerInput) {
 		this.#input = input
 	}
 
+	/** Captures the document as a document-order outline, binding a reference to each interactive element. */
 	async outline(options?: BrowserOutlineOptions): Promise<BrowserOutline> {
 		this.#input.signal.throwIfAborted()
 		const limit = options?.limit ?? BROWSER_OUTLINE_LIMIT
@@ -115,6 +123,7 @@ export class BrowserDOMElementManager implements BrowserElementManagerInterface<
 		return renderBrowserOutline(document.URL, document.title, rows, limit, options?.secrets)
 	}
 
+	/** Returns the elements matching `query` within an optional referenced element. */
 	async find(
 		query: BrowserElementQuery,
 		options?: BrowserCallOptions,
@@ -124,6 +133,7 @@ export class BrowserDOMElementManager implements BrowserElementManagerInterface<
 		return this.#find(query)
 	}
 
+	/** Resolves with the elements matching `query` once a mutation or a finished transition produces a match. */
 	async wait(
 		query: BrowserElementQuery,
 		options?: BrowserWaitOptions,
@@ -146,10 +156,12 @@ export class BrowserDOMElementManager implements BrowserElementManagerInterface<
 		}).execute()
 	}
 
+	/** Returns the element a reference names, or `undefined` when it is unknown. */
 	element(reference: string): BrowserDOMElementInterface | undefined {
 		return this.#records.get(parseBrowserReference(reference) ?? '')?.element
 	}
 
+	/** Returns every element the manager holds a reference to. */
 	elements(): readonly BrowserDOMElementInterface[] {
 		for (const [reference, record] of this.#records) {
 			if (record.node.deref() === undefined) this.#records.delete(reference)
@@ -157,6 +169,7 @@ export class BrowserDOMElementManager implements BrowserElementManagerInterface<
 		return [...this.#records.values()].map((record) => record.element)
 	}
 
+	/** Drops every reference the manager holds. */
 	clear(): void {
 		this.#records.clear()
 	}
@@ -346,7 +359,7 @@ export class BrowserDOMElementManager implements BrowserElementManagerInterface<
 	}
 
 	#parent(node: Node | null): string | undefined {
-		for (const current of new BrowserAncestors(node, (entry) => entry.parentNode)) {
+		for (const current of new BrowserAncestors({ node, parent: (entry) => entry.parentNode })) {
 			const id = this.#positions.get(current)
 			if (id !== undefined) return id
 		}

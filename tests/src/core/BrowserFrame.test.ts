@@ -23,14 +23,13 @@ import {
 describe('BrowserFrame', () => {
 	it('exposes stable frame metadata', async () => {
 		const { client } = await createConnectedCDPClient()
-		const frame = new BrowserFrame(
-			client,
-			'session-child',
-			'frame-child',
-			'https://example.com/frame',
-			'frame-main',
-			'checkout',
-		)
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: 'https://example.com/frame',
+			parent: 'frame-main',
+			name: 'checkout',
+		})
 
 		expect(frame.id).toBe('frame-child')
 		expect(frame.parent).toBe('frame-main')
@@ -40,7 +39,11 @@ describe('BrowserFrame', () => {
 
 	it('catches a child frame that carries its own input stream', async () => {
 		const { client } = await createConnectedCDPClient()
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', 'about:blank')
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: 'about:blank',
+		})
 		for (const member of ['keyboard', 'mouse', 'touch']) expect(member in frame).toBe(false)
 	})
 
@@ -49,10 +52,14 @@ describe('BrowserFrame', () => {
 		replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 42 })
 		scriptEvaluate(transport, (expression) => expression.includes('2 + 2'), 4)
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -70,12 +77,11 @@ describe('BrowserFrame', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		try {
 			const sessions = ['session-one']
-			const frame = new BrowserFrame(
-				client,
-				async () => sessions[sessions.length - 1] ?? 'session-one',
-				'frame-child',
-				'about:blank',
-			)
+			const frame = new BrowserFrame(client, {
+				session: async () => sessions[sessions.length - 1] ?? 'session-one',
+				id: 'frame-child',
+				url: 'about:blank',
+			})
 			const events = createRecorder<[params: Readonly<Record<string, unknown>>]>()
 			await frame.subscribe('Page.frameNavigated', events.handler)
 			transport.event('Page.frameNavigated', { frame: { id: 'frame-child' } }, 'session-two')
@@ -94,15 +100,14 @@ describe('BrowserFrame', () => {
 		const calls = createRecorder<[frame: string]>()
 		replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 42 })
 		scriptEvaluate(transport, () => true, 'ok')
-		const frame = new BrowserFrame(
-			client,
-			async (id) => {
+		const frame = new BrowserFrame(client, {
+			session: async (id) => {
 				calls.handler(id)
 				return calls.count === 1 ? 'session-one' : 'session-two'
 			},
-			'frame-child',
-			'https://example.com/frame',
-		)
+			id: 'frame-child',
+			url: 'https://example.com/frame',
+		})
 
 		await frame.evaluate('"ok"')
 		await frame.evaluate('"ok"')
@@ -119,10 +124,14 @@ describe('BrowserFrame', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Page.createIsolatedWorld', {})
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -134,10 +143,14 @@ describe('BrowserFrame', () => {
 		replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 42 })
 		scriptEvaluate(transport, (expression) => expression === 'document.title', 'Frame title')
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -153,10 +166,14 @@ describe('BrowserFrame', () => {
 			html: '<main><p>Frame body</p></main>',
 		})
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -185,10 +202,14 @@ describe('BrowserFrame', () => {
 			html: `<main>${'<p>One paragraph of the frame document.</p>'.repeat(40)}</main>`,
 		})
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -218,10 +239,14 @@ describe('BrowserFrame', () => {
 			})
 		})
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -241,12 +266,11 @@ describe('BrowserFrame', () => {
 		controller.abort(reason)
 		const rejected = Promise.reject(sessionError)
 		rejected.catch(() => undefined)
-		const frame = new BrowserFrame(
-			client,
-			() => rejected,
-			'frame-child',
-			'https://example.com/frame',
-		)
+		const frame = new BrowserFrame(client, {
+			session: () => rejected,
+			id: 'frame-child',
+			url: 'https://example.com/frame',
+		})
 
 		await expect(frame.read({ signal: controller.signal })).rejects.toBe(reason)
 		expect(transport.sent).toEqual([])
@@ -260,10 +284,14 @@ describe('BrowserFrame', () => {
 			title: 'No html',
 		})
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -273,10 +301,14 @@ describe('BrowserFrame', () => {
 	it('rejects a read with an aborted signal with its reason before any protocol work', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 		const reason = new Error('tool cancelled')
@@ -296,20 +328,17 @@ describe('BrowserFrame', () => {
 		})
 		const epoch = new BrowserFixtureValue(0)
 		const sessions = createRecorder<[session: string]>()
-		const frame = new BrowserFrame(
-			client,
-			'session-child',
-			'frame-child',
-			'https://example.com/frame',
-			undefined,
-			undefined,
-			true,
-			() => epoch.value,
-			async (session) => {
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: 'https://example.com/frame',
+			isolated: true,
+			epoch: () => epoch.value,
+			world: async (session) => {
 				sessions.handler(session)
 				return 77
 			},
-		)
+		})
 
 		const reading = await frame.read()
 		epoch.value = 1
@@ -329,10 +358,14 @@ describe('BrowserFrame', () => {
 			html: '<p>Frame body</p>',
 		})
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -346,10 +379,14 @@ describe('BrowserFrame', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'DOM.getDocument', { root: { nodeId: 1 } })
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -368,10 +405,14 @@ describe('BrowserFrame', () => {
 		const client = createCDPClient({ transport, timeout: 600_000 })
 		await client.connect()
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -384,10 +425,14 @@ describe('BrowserFrame', () => {
 	it('rejects operations after the CDP client disconnects', async () => {
 		const { client } = await createConnectedCDPClient()
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 		await client.close()
@@ -398,10 +443,14 @@ describe('BrowserFrame', () => {
 	it('asserts a disconnected frame is unusable before any protocol work', async () => {
 		const { client } = await createConnectedCDPClient()
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -413,10 +462,14 @@ describe('BrowserFrame', () => {
 	it('records an externally observed url as the frame url', async () => {
 		const { client } = await createConnectedCDPClient()
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 
@@ -428,10 +481,14 @@ describe('BrowserFrame', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 42 })
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 		const reason = new Error('tool cancelled')
@@ -451,10 +508,14 @@ describe('BrowserFrame', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 42 })
 		const url = new BrowserFixtureValue('https://example.com/frame')
-		const frame = new BrowserFrame(client, 'session-child', 'frame-child', {
-			get: () => url.value,
-			set: (value) => {
-				url.value = value
+		const frame = new BrowserFrame(client, {
+			session: 'session-child',
+			id: 'frame-child',
+			url: {
+				get: () => url.value,
+				set: (value) => {
+					url.value = value
+				},
 			},
 		})
 

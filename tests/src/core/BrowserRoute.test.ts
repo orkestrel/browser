@@ -1,9 +1,8 @@
 /**
  * src/core/BrowserRoute.ts tests.
  *
- * `BrowserRoute` is interned rather than barrelled, so it is imported by path. Each case
- * drives the real class over a real `BrowserPage` on the in-memory CDP transport and
- * asserts on the Fetch-domain frames it produced, decoding the base64 bodies it encodes.
+ * Each case drives the real class over a real `BrowserPage` on the in-memory CDP transport
+ * and asserts on the Fetch-domain frames it produced, decoding the base64 bodies it encodes.
  */
 
 import type { BrowserRequest } from '@src/core'
@@ -31,7 +30,7 @@ const REQUEST: BrowserRequest = {
 describe('BrowserRoute', () => {
 	it('reports its identity, its paused request, and an unhandled state', async () => {
 		const { page } = await createAttachedPage()
-		const route = new BrowserRoute(page, 'request-1', REQUEST)
+		const route = new BrowserRoute(page, { request: REQUEST })
 
 		expect([route.id, route.handled]).toStrictEqual(['request-1', false])
 		expect(route.request).toBe(REQUEST)
@@ -40,11 +39,11 @@ describe('BrowserRoute', () => {
 	it('aborts with the default reason and with an explicit one', async () => {
 		const defaulted = await createAttachedPage()
 		replyOk(defaulted.transport, 'Fetch.failRequest')
-		await new BrowserRoute(defaulted.page, 'request-1', REQUEST).abort()
+		await new BrowserRoute(defaulted.page, { request: REQUEST }).abort()
 
 		const named = await createAttachedPage()
 		replyOk(named.transport, 'Fetch.failRequest')
-		await new BrowserRoute(named.page, 'request-1', REQUEST).abort('AccessDenied')
+		await new BrowserRoute(named.page, { request: REQUEST }).abort('AccessDenied')
 
 		expect(readCDPParams(defaulted.transport, 'Fetch.failRequest')).toStrictEqual([
 			{ requestId: 'request-1', errorReason: 'Failed' },
@@ -57,11 +56,11 @@ describe('BrowserRoute', () => {
 	it('continues untouched and continues with each override applied', async () => {
 		const bare = await createAttachedPage()
 		replyOk(bare.transport, 'Fetch.continueRequest')
-		await new BrowserRoute(bare.page, 'request-1', REQUEST).continue()
+		await new BrowserRoute(bare.page, { request: REQUEST }).continue()
 
 		const overridden = await createAttachedPage()
 		replyOk(overridden.transport, 'Fetch.continueRequest')
-		await new BrowserRoute(overridden.page, 'request-1', REQUEST).continue({
+		await new BrowserRoute(overridden.page, { request: REQUEST }).continue({
 			url: 'https://example.com/other',
 			method: 'POST',
 			headers: { 'x-test': 'one' },
@@ -85,11 +84,11 @@ describe('BrowserRoute', () => {
 	it('fulfills with the default status and with an explicit status, phrase, headers, and body', async () => {
 		const defaulted = await createAttachedPage()
 		replyOk(defaulted.transport, 'Fetch.fulfillRequest')
-		await new BrowserRoute(defaulted.page, 'request-1', REQUEST).fulfill({})
+		await new BrowserRoute(defaulted.page, { request: REQUEST }).fulfill({})
 
 		const explicit = await createAttachedPage()
 		replyOk(explicit.transport, 'Fetch.fulfillRequest')
-		await new BrowserRoute(explicit.page, 'request-1', REQUEST).fulfill({
+		await new BrowserRoute(explicit.page, { request: REQUEST }).fulfill({
 			status: 404,
 			phrase: 'Not Found',
 			headers: { 'content-type': 'text/plain' },
@@ -114,7 +113,7 @@ describe('BrowserRoute', () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'Fetch.fulfillRequest')
 
-		await new BrowserRoute(page, 'request-1', REQUEST).fulfill({
+		await new BrowserRoute(page, { request: REQUEST }).fulfill({
 			body: Uint8Array.from([0, 1, 254]),
 		})
 
@@ -128,16 +127,16 @@ describe('BrowserRoute', () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'Fetch.fulfillRequest')
 
-		await new BrowserRoute(page, 'request-1', REQUEST).fulfill({ status: 100 })
-		await new BrowserRoute(page, 'request-1', REQUEST).fulfill({ status: 999 })
+		await new BrowserRoute(page, { request: REQUEST }).fulfill({ status: 100 })
+		await new BrowserRoute(page, { request: REQUEST }).fulfill({ status: 999 })
 		await expect(
-			new BrowserRoute(page, 'request-1', REQUEST).fulfill({ status: 99 }),
+			new BrowserRoute(page, { request: REQUEST }).fulfill({ status: 99 }),
 		).rejects.toSatisfy(isBrowserError)
 		await expect(
-			new BrowserRoute(page, 'request-1', REQUEST).fulfill({ status: 1000 }),
+			new BrowserRoute(page, { request: REQUEST }).fulfill({ status: 1000 }),
 		).rejects.toSatisfy(isBrowserError)
 		await expect(
-			new BrowserRoute(page, 'request-1', REQUEST).fulfill({ status: 200.5 }),
+			new BrowserRoute(page, { request: REQUEST }).fulfill({ status: 200.5 }),
 		).rejects.toSatisfy(isBrowserError)
 
 		expect(readCDPParams(transport, 'Fetch.fulfillRequest')).toHaveLength(2)
@@ -148,7 +147,7 @@ describe('BrowserRoute', () => {
 		replyOk(transport, 'Fetch.continueRequest')
 		replyOk(transport, 'Fetch.failRequest')
 		replyOk(transport, 'Fetch.fulfillRequest')
-		const route = new BrowserRoute(page, 'request-1', REQUEST)
+		const route = new BrowserRoute(page, { request: REQUEST })
 
 		await route.continue()
 
@@ -164,7 +163,7 @@ describe('BrowserRoute', () => {
 			transport.fail(message.id, 'request gone')
 		})
 		replyOk(transport, 'Fetch.failRequest')
-		const route = new BrowserRoute(page, 'request-1', REQUEST)
+		const route = new BrowserRoute(page, { request: REQUEST })
 
 		await expect(route.continue()).rejects.toThrow('request gone')
 		expect(route.handled).toBe(false)

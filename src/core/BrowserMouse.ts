@@ -16,6 +16,19 @@ import {
  * Sends trusted mouse input through Chromium's CDP Input domain.
  *
  * @remarks The owner exposes this entity through `page.mouse`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * await page.mouse.move({ x: 20, y: 20 })
+ * await page.mouse.click({ x: 40, y: 40 })
+ * await page.mouse.wheel({ x: 0, y: 200 })
+ * await browser.destroy()
+ * ```
  */
 export class BrowserMouse implements BrowserMouseInterface {
 	readonly #frame: BrowserFrameInterface

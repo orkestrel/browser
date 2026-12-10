@@ -1,9 +1,17 @@
 import type {
 	BrowserJourneyRevision,
 	BrowserJourneyPagesInterface,
+	BrowserJourneyPagesOptions,
 	BrowserJourneyStoreInterface,
 	BrowserStorePage,
 } from './types.js'
+import {
+	defaultOption,
+	instanceOf,
+	isBoolean,
+	requiredOption,
+	resolveOptions,
+} from '@orkestrel/contract'
 
 /** Iterates a store listing while retaining its offset between page requests. */
 export class BrowserJourneyPages implements BrowserJourneyPagesInterface {
@@ -14,10 +22,18 @@ export class BrowserJourneyPages implements BrowserJourneyPagesInterface {
 	#page: BrowserStorePage<BrowserJourneyRevision> | undefined
 	#ended = false
 
-	constructor(store: BrowserJourneyStoreInterface, signal: AbortSignal, empty: boolean) {
+	constructor(store: BrowserJourneyStoreInterface, options: BrowserJourneyPagesOptions) {
+		const resolved = resolveOptions(
+			options,
+			{
+				signal: requiredOption(instanceOf(AbortSignal)),
+				empty: defaultOption(isBoolean, false),
+			},
+			{ door: 'BrowserJourneyPages' },
+		)
 		this.#store = store
-		this.#signal = signal
-		this.#empty = empty
+		this.#signal = resolved.signal
+		this.#empty = resolved.empty
 	}
 
 	[Symbol.asyncIterator](): this {

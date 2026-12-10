@@ -1,4 +1,3 @@
-import type { BrowserWebSocketFrame } from './types.js'
 import { decodeBase64 } from '@orkestrel/codec'
 import type {
 	BrowserCredentials,
@@ -6,10 +5,11 @@ import type {
 	BrowserHARManagerInterface,
 	BrowserNetworkEventMap,
 	BrowserNetworkManagerInterface,
+	BrowserNetworkManagerOptions,
 	BrowserRouteDefinition,
 	BrowserRouteManagerInterface,
 	BrowserNetworkOptions,
-	BrowserWriterInterface,
+	BrowserWebSocketOptions,
 } from './types.js'
 import type { EmitterInterface } from '@orkestrel/emitter'
 import { BrowserTransition } from './BrowserTransition.js'
@@ -25,13 +25,33 @@ import {
 	parseBrowserWebSocketFrame,
 } from './parsers.js'
 import { BrowserError } from './errors.js'
-import { attempt, isFiniteNumber, isRecord, isString, isJSONValue } from '@orkestrel/contract'
+import {
+	attempt,
+	isFiniteNumber,
+	isRecord,
+	isString,
+	isJSONValue,
+	pickDefined,
+} from '@orkestrel/contract'
 import { Emitter } from '@orkestrel/emitter'
 
 /**
  * Drives the page-scoped Network and Fetch domain lifecycle.
  *
  * @remarks The owner exposes this entity through `page.network`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'about:blank' })
+ * page.network.emitter.on('response', (response) => console.log(response.status, response.url))
+ * await page.network.start()
+ * await page.navigate('https://example.com')
+ * await browser.destroy()
+ * ```
  */
 export class BrowserNetworkManager implements BrowserNetworkManagerInterface {
 	readonly #frame: BrowserFrameInterface
@@ -39,15 +59,7 @@ export class BrowserNetworkManager implements BrowserNetworkManagerInterface {
 	readonly #har: BrowserHARManager
 	readonly #routes: BrowserRouteDefinition[] = []
 	readonly #manager: BrowserRouteManager
-	readonly #sockets: Map<
-		string,
-		{
-			readonly receive: (frame: BrowserWebSocketFrame) => void
-			readonly transmit: (frame: BrowserWebSocketFrame) => void
-			readonly fail: (message: string) => void
-			readonly close: (timestamp: number) => void
-		}
-	> = new Map()
+	readonly #sockets: Map<string, Parameters<BrowserWebSocketOptions['drive']>[0]> = new Map()
 	#credentials: BrowserCredentials | undefined
 	#started = false
 	#intercepting = false
@@ -65,12 +77,15 @@ export class BrowserNetworkManager implements BrowserNetworkManagerInterface {
 	readonly #socketErrorHandler = this.#handleSocketError.bind(this)
 	readonly #socketCloseHandler = this.#handleSocketClose.bind(this)
 
-	constructor(frame: BrowserFrameInterface, writer?: BrowserWriterInterface) {
+	constructor(frame: BrowserFrameInterface, options?: BrowserNetworkManagerOptions) {
 		this.#frame = frame
 		this.#emitter = new Emitter()
-		this.#har = new BrowserHARManager(this, writer)
-		this.#manager = new BrowserRouteManager(this.#routes, this.start.bind(this), async () => {
-			if (this.#started && !this.#destroyed) await this.#configure()
+		this.#har = new BrowserHARManager(this, pickDefined({ writer: options?.writer }))
+		this.#manager = new BrowserRouteManager(this.#routes, {
+			start: this.start.bind(this),
+			configure: async () => {
+				if (this.#started && !this.#destroyed) await this.#configure()
+			},
 		})
 	}
 
@@ -211,8 +226,12 @@ export class BrowserNetworkManager implements BrowserNetworkManagerInterface {
 	#handleSocket(params: Readonly<Record<string, unknown>>): void {
 		if (!isString(params['requestId']) || !isString(params['url'])) return
 		const id = params['requestId']
-		const socket = new BrowserWebSocket(id, params['url'], (driver) => {
-			this.#sockets.set(id, driver)
+		const socket = new BrowserWebSocket({
+			id,
+			url: params['url'],
+			drive: (driver) => {
+				this.#sockets.set(id, driver)
+			},
 		})
 		this.#emitter.emit('socket', socket)
 	}
@@ -303,7 +322,7 @@ export class BrowserNetworkManager implements BrowserNetworkManagerInterface {
 			await this.#frame.send('Fetch.continueRequest', { requestId: request.id })
 			return
 		}
-		const route = new BrowserRoute(this.#frame, request.id, request)
+		const route = new BrowserRoute(this.#frame, { request })
 		try {
 			await definition.handler(route)
 			if (!route.handled) await route.continue()

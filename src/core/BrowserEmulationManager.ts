@@ -1,5 +1,6 @@
 import type {
 	BrowserEmulationManagerInterface,
+	BrowserEmulationManagerOptions,
 	BrowserEmulationOptions,
 	BrowserPageInterface,
 	BrowserPagesFunction,
@@ -10,20 +11,30 @@ import { mediaToFeatures, validateBrowserEmulationOptions } from './helpers.js'
  * Applies rendering, identity, location, and network emulation for context pages.
  *
  * @remarks The owner exposes this entity through `context.emulation`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const context = await browser.isolate()
+ * await context.create({ url: 'https://example.com' })
+ * await context.emulation.apply({ locale: 'fr-FR', media: { scheme: 'dark' } })
+ * await context.emulation.clear()
+ * await browser.destroy()
+ * ```
  */
 export class BrowserEmulationManager implements BrowserEmulationManagerInterface {
 	readonly #pages: BrowserPagesFunction
 	#options: BrowserEmulationOptions | undefined
 
-	constructor(
-		pages: BrowserPagesFunction,
-		options?: BrowserEmulationOptions,
-		drive?: (attach: (page: BrowserPageInterface) => Promise<void>) => void,
-	) {
-		if (options !== undefined) validateBrowserEmulationOptions(options)
+	constructor(pages: BrowserPagesFunction, options?: BrowserEmulationManagerOptions) {
+		const emulation = options?.emulation
+		if (emulation !== undefined) validateBrowserEmulationOptions(emulation)
 		this.#pages = pages
-		this.#options = options
-		drive?.(this.#attach.bind(this))
+		this.#options = emulation
+		options?.drive?.(this.#attach.bind(this))
 	}
 
 	async apply(options: BrowserEmulationOptions): Promise<void> {

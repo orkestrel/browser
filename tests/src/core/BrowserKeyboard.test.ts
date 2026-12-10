@@ -204,7 +204,9 @@ describe('BrowserKeyboard', () => {
 			if (message.params?.['key'] === 'P') transport.fail(message.id, 'key failed')
 			else transport.reply(message.id, {})
 		})
-		const keyboard = new BrowserKeyboard(new BrowserPage(client, 'target-1', 'session-1'))
+		const keyboard = new BrowserKeyboard(
+			new BrowserPage(client, { target: 'target-1', session: 'session-1' }),
+		)
 
 		await expect(keyboard.press('Control+P')).rejects.toThrow('key failed')
 		await keyboard.down('b')

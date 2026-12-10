@@ -14,6 +14,18 @@ import {
  * Sends trusted keyboard input through Chromium's CDP Input domain.
  *
  * @remarks The owner exposes this entity through `page.keyboard`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * await page.keyboard.type('hello')
+ * await page.keyboard.press('Enter')
+ * await browser.destroy()
+ * ```
  */
 export class BrowserKeyboard implements BrowserKeyboardInterface {
 	readonly #frame: BrowserFrameInterface

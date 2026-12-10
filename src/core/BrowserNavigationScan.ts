@@ -1,19 +1,55 @@
-import type { BrowserNavigationSelection, BrowserNavigationStep } from './types.js'
+import type {
+	BrowserNavigationScanInterface,
+	BrowserNavigationScanOptions,
+	BrowserNavigationSelection,
+	BrowserNavigationStep,
+} from './types.js'
+import {
+	defaultOption,
+	isBoolean,
+	isString,
+	requiredOption,
+	resolveOptions,
+	setOf,
+} from '@orkestrel/contract'
 
-/** Yields the settlement selected after each navigation step. */
-export class BrowserNavigationScan extends Iterator<BrowserNavigationSelection, undefined> {
+/**
+ * Yields the settlement selected after each navigation step.
+ *
+ * @example
+ * ```ts
+ * import { BrowserNavigationScan } from '@orkestrel/browser'
+ * import type { BrowserNavigationStep } from '@orkestrel/browser'
+ *
+ * const steps: readonly BrowserNavigationStep[] = [
+ *   { event: 'request', frame: 'main', url: 'https://example.com/', loader: 'one', reason: undefined },
+ *   { event: 'commit', frame: 'main', url: 'https://example.com/', loader: 'one', same: false },
+ *   { event: 'load', frame: 'main', loader: 'one' },
+ * ]
+ * const scan = new BrowserNavigationScan(steps, { frames: new Set(['main']) })
+ * for (const selection of scan) console.log(selection.done, selection.result?.stage)
+ * ```
+ */
+export class BrowserNavigationScan
+	extends Iterator<BrowserNavigationSelection, undefined>
+	implements BrowserNavigationScanInterface
+{
 	readonly #steps: IteratorObject<BrowserNavigationStep>
-	readonly #frames: ReadonlySet<string>
+	readonly #frames: BrowserNavigationScanOptions['frames']
 	readonly #any: boolean
 	#start: Extract<BrowserNavigationStep, { readonly event: 'request' }> | undefined
 	#commit: Extract<BrowserNavigationStep, { readonly event: 'commit' }> | undefined
 	#ended = false
 
-	constructor(steps: Iterable<BrowserNavigationStep>, frames: ReadonlySet<string>, any: boolean) {
+	constructor(steps: Iterable<BrowserNavigationStep>, options: BrowserNavigationScanOptions) {
 		super()
+		const resolved = resolveOptions(options, {
+			frames: requiredOption(setOf(isString)),
+			any: defaultOption(isBoolean, false),
+		})
 		this.#steps = Iterator.from(steps)
-		this.#frames = frames
-		this.#any = any
+		this.#frames = resolved.frames
+		this.#any = resolved.any
 	}
 
 	next(): IteratorResult<BrowserNavigationSelection, undefined> {

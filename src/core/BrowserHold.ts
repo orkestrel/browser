@@ -1,26 +1,32 @@
-import type { BrowserHoldInterface } from './types.js'
+import type { BrowserHoldInterface, BrowserHoldOptions } from './types.js'
 
 /**
  * Owns a replay's caller token and releases its admission reservation once.
  *
  * @example
  * ```ts
- * const hold = await toolset.hold('add-kettle')
- * try {
- * 	await toolset.execute(call, { caller: hold.token, signal })
- * } finally {
- * 	hold.destroy()
- * }
+ * import { BrowserHold } from '@orkestrel/browser'
+ *
+ * let held = true
+ * const hold = new BrowserHold('add-kettle', {
+ *   release: () => {
+ *     held = false
+ *   },
+ * })
+ * console.log(hold.name, hold.token, held)
+ * hold.destroy()
+ * hold.destroy()
+ * console.log(held)
  * ```
  */
 export class BrowserHold implements BrowserHoldInterface {
 	readonly #name: string
 	readonly #token = crypto.randomUUID()
-	#release: (() => void) | undefined
+	#release: BrowserHoldOptions['release'] | undefined
 
-	constructor(name: string, release: () => void) {
+	constructor(name: string, options: BrowserHoldOptions) {
 		this.#name = name
-		this.#release = release
+		this.#release = options.release
 	}
 
 	get name(): string {

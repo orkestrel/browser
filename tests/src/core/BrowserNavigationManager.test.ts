@@ -42,14 +42,12 @@ describe('BrowserNavigationManager', () => {
 			(expression) => expression.includes('location.href'),
 			'https://example.com/',
 		)
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			'https://example.com/',
-			'frame-1',
-		)
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: 'https://example.com/',
+			frame: 'frame-1',
+		})
 		replyOk(transport, 'Network.enable')
 		await page.network.start()
 
@@ -81,7 +79,7 @@ describe('BrowserNavigationManager', () => {
 			(expression) => expression.includes('location.href'),
 			'https://example.com/history',
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await page.back()
 		await page.forward()
@@ -115,7 +113,12 @@ describe('BrowserNavigationManager', () => {
 		transport.onSend('Runtime.evaluate', (message) => {
 			transport.reply(message.id, { result: { value: url.value } })
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, url.value, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: url.value,
+			frame: 'frame-1',
+		})
 
 		const committed = await page.navigate(url.value, { condition: 'commit' })
 		same.value = true
@@ -128,14 +131,12 @@ describe('BrowserNavigationManager', () => {
 
 	it('waits for a matching URL glob and resolves immediately for the current URL', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			'https://example.com/start',
-			'frame-1',
-		)
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: 'https://example.com/start',
+			frame: 'frame-1',
+		})
 
 		await expect(page.navigation.wait('**/start')).resolves.toBe('https://example.com/start')
 		const pending = page.navigation.wait('**/done')
@@ -150,14 +151,12 @@ describe('BrowserNavigationManager', () => {
 	it('resolves concurrent URL waits independently and rejects remaining waits on close', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Target.closeTarget')
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			'https://example.com/start',
-			'frame-1',
-		)
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: 'https://example.com/start',
+			frame: 'frame-1',
+		})
 		const first = page.navigation.wait('**/first')
 		const second = page.navigation.wait('**/second')
 
@@ -174,7 +173,7 @@ describe('BrowserNavigationManager', () => {
 
 	it('rejects an invalid wait timeout', async () => {
 		const { client } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.navigation.wait('*', { timeout: -1 })).rejects.toSatisfy(isBrowserError)
 		await expect(page.navigation.idle({ timeout: -1 })).rejects.toSatisfy(isBrowserError)
@@ -182,14 +181,12 @@ describe('BrowserNavigationManager', () => {
 
 	it('resolves a URL wait on a same-document navigation', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			'https://example.com/start',
-			'frame-1',
-		)
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: 'https://example.com/start',
+			frame: 'frame-1',
+		})
 		const pending = page.navigation.wait('**#pushed')
 
 		transport.event(
@@ -203,14 +200,12 @@ describe('BrowserNavigationManager', () => {
 
 	it('rejects a parked wait with the abort reason and releases its listener', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			'https://example.com/start',
-			'frame-1',
-		)
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: 'https://example.com/start',
+			frame: 'frame-1',
+		})
 		const reason = new Error('stop waiting')
 		const controller = new AbortController()
 		const pending = page.navigation.wait('**/never', { signal: controller.signal })
@@ -232,7 +227,11 @@ describe('BrowserNavigationManager', () => {
 
 	it('resolves idle on networkIdle for the current loader and ignores a stale loader', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		transport.event(
 			'Page.frameNavigated',
 			{ frame: { id: 'frame-1', url: 'https://example.com/', loaderId: 'loader-2' } },
@@ -280,7 +279,11 @@ describe('BrowserNavigationManager', () => {
 			(expression) => expression.includes('location.href'),
 			'https://example.com/',
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const settled = new BrowserFixtureValue(false)
 		const navigating = page
 			.navigate('https://example.com/', { condition: 'idle' })
@@ -306,7 +309,11 @@ describe('BrowserNavigationManager', () => {
 			currentIndex: 0,
 			entries: [{ id: 1 }],
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, 'https://example.com/')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			url: 'https://example.com/',
+		})
 
 		const result: BrowserNavigationResult = await page.back()
 
@@ -319,7 +326,7 @@ describe('BrowserNavigationManager', () => {
 
 	it('rejects invalid command timeouts before protocol traffic', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.navigate('https://example.com', { timeout: Number.NaN })).rejects.toSatisfy(
 			isBrowserError,
@@ -338,7 +345,7 @@ describe('BrowserNavigationManager', () => {
 		transport.onSend('Runtime.evaluate', (message) => {
 			transport.reply(message.id, { result: { value: 42 } })
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const baseline = page.network.emitter.count('response')
 
 		await expect(page.navigate('https://example.com')).rejects.toSatisfy(isBrowserError)
@@ -349,7 +356,11 @@ describe('BrowserNavigationManager', () => {
 	it('opens a record that adds no client registration while it settles or after it ends', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		const recording = new RecordingCDPClient(client)
-		const page = new BrowserPage(recording, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(recording, {
+			target: 'main',
+			session: 'session-main',
+			frame: 'main',
+		})
 		try {
 			const before = recording.registrations()
 			expect(before).toBeGreaterThan(0)
@@ -379,7 +390,7 @@ describe('BrowserNavigationManager', () => {
 	it('refuses a record on a closed page and rejects a pending record when the page closes', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Target.closeTarget')
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		try {
 			const record = page.navigation.record('main')
 			const waiting = record.wait().catch((error: unknown) => error)

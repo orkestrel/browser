@@ -1,8 +1,34 @@
-import type { BrowserFileChooserInterface, BrowserFrameInterface } from './types.js'
+import type {
+	BrowserFileChooserInterface,
+	BrowserFileChooserOptions,
+	BrowserFrameInterface,
+} from './types.js'
 import { BrowserError } from './errors.js'
+import {
+	defaultOption,
+	isBoolean,
+	isInteger,
+	requiredOption,
+	resolveOptions,
+} from '@orkestrel/contract'
 
 /**
  * Represents one intercepted file input selection.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com/upload' })
+ * page.emitter.on('chooser', async (chooser) => {
+ *   console.log(chooser.multiple)
+ *   await chooser.upload(['./report.pdf'])
+ * })
+ * await (await page.elements.find({ css: 'input[type=file]' }))[0]?.click()
+ * await browser.destroy()
+ * ```
  */
 export class BrowserFileChooser implements BrowserFileChooserInterface {
 	readonly #frame: BrowserFrameInterface
@@ -11,10 +37,14 @@ export class BrowserFileChooser implements BrowserFileChooserInterface {
 	#handled = false
 	#handling = false
 
-	constructor(frame: BrowserFrameInterface, backend: number, multiple: boolean) {
+	constructor(frame: BrowserFrameInterface, options: BrowserFileChooserOptions) {
+		const resolved = resolveOptions(options, {
+			backend: requiredOption(isInteger),
+			multiple: defaultOption(isBoolean, false),
+		})
 		this.#frame = frame
-		this.#backend = backend
-		this.#multiple = multiple
+		this.#backend = resolved.backend
+		this.#multiple = resolved.multiple
 	}
 
 	get multiple(): boolean {

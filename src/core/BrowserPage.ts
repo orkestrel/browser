@@ -23,7 +23,7 @@ import type {
 	BrowserPDFResult,
 	BrowserPageInterface,
 	BrowserPageEventMap,
-	BrowserPageOptions,
+	BrowserPageInput,
 	BrowserPopupManagerInterface,
 	BrowserPopupRecordInterface,
 	BrowserContentInterface,
@@ -102,6 +102,7 @@ import {
 	isInteger,
 	isRecord,
 	isString,
+	pickDefined,
 } from '@orkestrel/contract'
 import { Emitter } from '@orkestrel/emitter'
 
@@ -126,6 +127,18 @@ import { Emitter } from '@orkestrel/emitter'
  * the target; and the second session for one target is detached. A page detaches its own session
  * through the session it was attached through.
  *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * page.emitter.on('navigate', (url) => console.log(url))
+ * console.log(await page.title())
+ * await page.destroy()
+ * await browser.destroy()
+ * ```
  */
 export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 	// Per client, the pages that hold a target on its current connection and the discovery reports
@@ -286,71 +299,51 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 	readonly #downloadHandler = this.#handleDownload.bind(this)
 	readonly #downloadProgressHandler = this.#handleDownloadProgress.bind(this)
 
-	constructor(
-		client: CDPClientInterface,
-		targetId: string,
-		sessionId: string,
-		writer?: BrowserWriterInterface,
-		url?: string,
-		frameId?: string,
-		contextId?: string,
-		opener?: BrowserPageInterface,
-		options?: BrowserPageOptions,
-		reference?: BrowserReferenceFunction,
-		ready?: Promise<void>,
-	) {
-		super(
-			client,
-			sessionId,
-			frameId ?? targetId,
-			{
+	constructor(client: CDPClientInterface, input: BrowserPageInput) {
+		super(client, {
+			session: input.session,
+			id: input.frame ?? input.target,
+			url: {
 				get: () => this.#url,
 				set: (value) => {
 					this.#url = value
 				},
 			},
-			undefined,
-			undefined,
-			false,
-			() => this.#epochOf(this.id),
-			(session, call) => this.#world(this.id, session, call),
-			() => this.#assert(),
-		)
-		const held = reference === undefined ? undefined : BrowserPage.#track(client)
-		const holder = held?.get(targetId)
+			isolated: false,
+			epoch: () => this.#epochOf(this.id),
+			world: (session, call) => this.#world(this.id, session, call),
+			assert: () => this.#assert(),
+		})
+		const held = input.reference === undefined ? undefined : BrowserPage.#track(client)
+		const holder = held?.get(input.target)
 		if (holder !== undefined && !holder.#closed)
 			throw new BrowserError('TARGET_HELD', 'Browser target already has a page', {
-				target: targetId,
+				target: input.target,
 			})
-		this.#url = url ?? 'about:blank'
+		this.#url = input.url ?? 'about:blank'
 		this.#client = client
-		this.#targetId = targetId
-		this.#sessionId = sessionId
-		this.#writer = writer
-		this.#contextId = contextId
-		this.#opener = opener
-		this.#setup = ready ?? Promise.resolve()
-		this.#codegen = new BrowserCodegen(
-			this.#client,
-			this.#sessionId,
-			undefined,
-			() => [...this.#frameSessions.values()].map(({ session }) => session),
-			(attach) => {
+		this.#targetId = input.target
+		this.#sessionId = input.session
+		this.#writer = input.writer
+		this.#contextId = input.context
+		this.#opener = input.opener
+		this.#setup = input.ready ?? Promise.resolve()
+		this.#codegen = new BrowserCodegen(this.#client, {
+			session: this.#sessionId,
+			frames: () => [...this.#frameSessions.values()].map(({ session }) => session),
+			drive: (attach) => {
 				this.#recordFrame = attach
 			},
-			() => this.#assert(),
-		)
-		this.#emitter = new Emitter({
-			...(options?.on !== undefined ? { on: options.on } : {}),
-			...(options?.error !== undefined ? { error: options.error } : {}),
+			assert: () => this.#assert(),
 		})
-		this.#reference = reference ?? this.#nextReference.bind(this)
+		this.#emitter = new Emitter(pickDefined({ on: input.on, error: input.error }))
+		this.#reference = input.reference ?? this.#nextReference.bind(this)
 		this.#elements = new BrowserElementManager({
 			navigation: this.#epochOf.bind(this),
 			steps: this.#steps,
 			page: this,
 			client,
-			session: sessionId,
+			session: this.#sessionId,
 			resolve: this.#resolveFrameSession.bind(this),
 			world: this.#world.bind(this),
 			recover: this.#recoverReadiness.bind(this),
@@ -360,19 +353,18 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 		this.#keyboard = new BrowserKeyboard(this)
 		this.#mouse = new BrowserMouse(this)
 		this.#touch = new BrowserTouch(this)
-		this.#client.subscribe('Page.lifecycleEvent', this.#lifecycleHandler, sessionId)
-		this.#network = new BrowserNetworkManager(this, writer)
-		this.#navigationManager = new BrowserNavigationManager(
-			this,
+		this.#client.subscribe('Page.lifecycleEvent', this.#lifecycleHandler, this.#sessionId)
+		this.#network = new BrowserNetworkManager(this, pickDefined({ writer: input.writer }))
+		this.#navigationManager = new BrowserNavigationManager(this, {
 			client,
-			sessionId,
-			() => this.#loader,
-			this.#steps,
-			this.#parents.get.bind(this.#parents),
-		)
+			session: this.#sessionId,
+			loader: () => this.#loader,
+			steps: this.#steps,
+			parent: this.#parents.get.bind(this.#parents),
+		})
 		this.#scripts = new BrowserScriptManager(this)
 		this.#accessibility = new BrowserAccessibility(this)
-		this.#diagnostics = new BrowserDiagnostics(this, writer)
+		this.#diagnostics = new BrowserDiagnostics(this, pickDefined({ writer: input.writer }))
 		this.#clock = new BrowserClock(this)
 		this.#network.emitter.on('request', (request) => this.#emitter.emit('request', request))
 		this.#network.emitter.on('response', (response) => this.#emitter.emit('response', response))
@@ -392,12 +384,12 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 		void this.#announcement.promise.catch(() => undefined)
 		void this.#setup.then(
 			() => {
-				if (ready === undefined || opener === undefined) this.#announcement.resolve()
+				if (input.ready === undefined || input.opener === undefined) this.#announcement.resolve()
 			},
 			() => this.#unhold(),
 		)
 		if (held === undefined) return
-		held.set(targetId, this)
+		held.set(input.target, this)
 		if (!BrowserPage.#discovered.has(client)) {
 			BrowserPage.#discovered.add(client)
 			void client
@@ -502,7 +494,11 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 	}
 
 	get registry(): BrowserRegistryInterface {
-		this.#registry ??= new BrowserRegistry(this, this.#client, this.#sessionId, this.#frameIds)
+		this.#registry ??= new BrowserRegistry(this, {
+			client: this.#client,
+			session: this.#sessionId,
+			frames: this.#frameIds,
+		})
 		return this.#registry
 	}
 
@@ -1040,17 +1036,15 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 	}
 
 	#frame(frame: BrowserFrameInfo): BrowserFrameInterface {
-		return new BrowserFrame(
-			this.#client,
-			(id) => this.#resolveFrameSession(id),
-			frame.id,
-			frame.url,
-			frame.parent,
-			frame.name,
-			true,
-			() => this.#epochOf(frame.id),
-			(session, call) => this.#world(frame.id, session, call),
-		)
+		return new BrowserFrame(this.#client, {
+			session: (id) => this.#resolveFrameSession(id),
+			id: frame.id,
+			url: frame.url,
+			...pickDefined({ parent: frame.parent, name: frame.name }),
+			isolated: true,
+			epoch: () => this.#epochOf(frame.id),
+			world: (session, call) => this.#world(frame.id, session, call),
+		})
 	}
 
 	#epochOf(frame: string): number {
@@ -1406,7 +1400,7 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 				return
 			}
 			if (category !== 'service_worker') this.#resumeTarget(session)
-			const worker = new BrowserWorker(this.#client, session, id, url, category)
+			const worker = new BrowserWorker(this.#client, { session, id, url, category })
 			this.#workers.set(id, worker)
 			this.#emitter.emit('worker', worker)
 		} catch {
@@ -1507,19 +1501,16 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 				else this.#concludePopup(id)
 				return
 			}
-			return new BrowserPage(
-				this.#client,
-				id,
+			return new BrowserPage(this.#client, {
+				target: id,
 				session,
-				this.#writer,
-				url ?? frame.url,
-				frame.id,
-				this.#contextId,
-				this,
-				undefined,
-				this.#reference,
-				publication,
-			)
+				...pickDefined({ writer: this.#writer, context: this.#contextId }),
+				url: url ?? frame.url,
+				frame: frame.id,
+				opener: this,
+				reference: this.#reference,
+				ready: publication,
+			})
 		} catch {
 			this.#concludePopup(id)
 			await this.#detachChild(session, owner)
@@ -1752,17 +1743,15 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 		if (session !== this.#sessionId) return
 		this.#emitter.emit(
 			'attach',
-			new BrowserFrame(
-				this.#client,
-				(id) => this.#resolveFrameSession(id),
-				frame,
-				'about:blank',
-				isString(parent) ? parent : undefined,
-				undefined,
-				true,
-				() => this.#epochOf(frame),
-				(owner, call) => this.#world(frame, owner, call),
-			),
+			new BrowserFrame(this.#client, {
+				session: (id) => this.#resolveFrameSession(id),
+				id: frame,
+				url: 'about:blank',
+				...pickDefined({ parent: isString(parent) ? parent : undefined }),
+				isolated: true,
+				epoch: () => this.#epochOf(frame),
+				world: (owner, call) => this.#world(frame, owner, call),
+			}),
 		)
 	}
 
@@ -1942,12 +1931,11 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 		}
 		this.#emitter.emit(
 			'dialog',
-			new BrowserDialog(
-				this,
+			new BrowserDialog(this, {
 				category,
-				params['message'],
-				isString(params['defaultPrompt']) ? params['defaultPrompt'] : '',
-			),
+				message: params['message'],
+				default: isString(params['defaultPrompt']) ? params['defaultPrompt'] : '',
+			}),
 		)
 	}
 
@@ -1955,7 +1943,10 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 		const backend = params['backendNodeId']
 		const mode = params['mode']
 		if (!isInteger(backend)) return
-		this.#emitter.emit('chooser', new BrowserFileChooser(this, backend, mode === 'selectMultiple'))
+		this.#emitter.emit(
+			'chooser',
+			new BrowserFileChooser(this, { backend, multiple: mode === 'selectMultiple' }),
+		)
 	}
 
 	#handleConsole(params: Readonly<Record<string, unknown>>): void {
@@ -1977,16 +1968,15 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 		if (start === undefined || (start.frame !== this.id && !this.#frameSessions.has(start.frame))) {
 			return
 		}
-		const download = new BrowserDownload(
-			this.#client,
-			start.id,
-			start.url,
-			start.name,
-			this.#contextId,
-			(update) => {
+		const download = new BrowserDownload(this.#client, {
+			id: start.id,
+			url: start.url,
+			name: start.name,
+			...pickDefined({ context: this.#contextId }),
+			drive: (update) => {
 				this.#downloads.set(start.id, update)
 			},
-		)
+		})
 
 		this.#emitter.emit('download', download)
 	}

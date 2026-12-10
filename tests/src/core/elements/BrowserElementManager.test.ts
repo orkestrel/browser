@@ -340,13 +340,11 @@ describe('element manager', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		scriptBrowserElements(transport)
 		const recording = new RecordingCDPClient(client)
-		const page = new BrowserPage(
-			recording,
-			'main',
-			'session-main',
-			undefined,
-			'https://example.test/cart',
-		)
+		const page = new BrowserPage(recording, {
+			target: 'main',
+			session: 'session-main',
+			url: 'https://example.test/cart',
+		})
 		try {
 			await attachBrowserElementChild(transport, page)
 			expect(
@@ -850,13 +848,11 @@ describe('element manager', () => {
 						: BROWSER_ELEMENT_AX_FIXTURE,
 				),
 		})
-		const page = new BrowserPage(
-			client,
-			'main',
-			'session-main',
-			undefined,
-			'https://example.test/cart',
-		)
+		const page = new BrowserPage(client, {
+			target: 'main',
+			session: 'session-main',
+			url: 'https://example.test/cart',
+		})
 		try {
 			transport.event(
 				'Page.frameNavigated',

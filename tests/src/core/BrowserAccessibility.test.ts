@@ -28,7 +28,11 @@ describe('BrowserAccessibility', () => {
 				},
 			],
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 
 		const tree = await page.accessibility.snapshot({ depth: 3 })
 
@@ -51,7 +55,7 @@ describe('BrowserAccessibility', () => {
 		replyOk(transport, 'Accessibility.enable')
 		replyOk(transport, 'Accessibility.disable')
 		replyOk(transport, 'Accessibility.getPartialAXTree', { nodes: [{}] })
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.accessibility.snapshot({ root: 4 })).rejects.toSatisfy(isBrowserError)
 		expect(
@@ -61,7 +65,7 @@ describe('BrowserAccessibility', () => {
 
 	it('rejects invalid roots and depths before enabling the domain', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.accessibility.snapshot({ root: 0 })).rejects.toSatisfy(isBrowserError)
 		await expect(page.accessibility.snapshot({ depth: 1.5 })).rejects.toSatisfy(isBrowserError)

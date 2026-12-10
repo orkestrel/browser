@@ -455,7 +455,7 @@ describe('BrowserPage', () => {
 
 	it('owns a lazy registry and destroys it before detaching the page', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		try {
 			expect(transport.sent).toEqual([])
 			const registry = page.registry
@@ -480,13 +480,11 @@ describe('BrowserPage', () => {
 		it('reports a seeded url immediately, before any navigate() or read() call', async () => {
 			const { client } = await createConnectedCDPClient()
 
-			const page = new BrowserPage(
-				client,
-				'target-1',
-				'session-1',
-				undefined,
-				'https://example.com/reattached',
-			)
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				url: 'https://example.com/reattached',
+			})
 
 			expect(page.url).toBe('https://example.com/reattached')
 		})
@@ -494,7 +492,7 @@ describe('BrowserPage', () => {
 		it('defaults to about:blank when no url is seeded', async () => {
 			const { client } = await createConnectedCDPClient()
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			expect(page.url).toBe('about:blank')
 		})
@@ -505,7 +503,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptEvaluate(transport, (expression) => expression === 'document.title', 'Test Title')
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			expect(await page.title()).toBe('Test Title')
 		})
 
@@ -513,7 +511,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptEvaluate(transport, (expression) => expression === 'document.title', undefined)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await expect(page.title()).rejects.toMatchObject({ code: 'PROTOCOL' })
 		})
 	})
@@ -531,7 +529,7 @@ describe('BrowserPage', () => {
 				'https://example.com/',
 			)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await page.navigate('https://example.com')
 
 			expect(page.url).toBe('https://example.com/')
@@ -545,7 +543,7 @@ describe('BrowserPage', () => {
 			})
 			scriptEvaluate(transport, (expression) => expression.includes('location.href'), undefined)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await expect(page.navigate('https://example.com')).rejects.toMatchObject({ code: 'PROTOCOL' })
 			expect(page.url).toBe('about:blank')
@@ -556,7 +554,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.navigate', { errorText: 'net::ERR_FAILED' })
 			replyOk(transport, 'Page.stopLoading', {})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await expect(page.navigate('https://bad.example')).rejects.toMatchObject({
 				code: 'NAVIGATION',
 				message: 'Navigation failed: net::ERR_FAILED',
@@ -568,7 +566,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.navigate', {})
 			replyOk(transport, 'Page.stopLoading', {})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await expect(page.navigate('https://slow.example', { timeout: 20 })).rejects.toMatchObject({
 				code: 'TIMEOUT',
@@ -589,7 +587,7 @@ describe('BrowserPage', () => {
 				'https://example.com/',
 			)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await page.navigate('https://example.com', { condition: 'domcontentloaded' })
 
 			expect(page.url).toBe('https://example.com/')
@@ -609,7 +607,7 @@ describe('BrowserPage', () => {
 				'https://example.com/',
 			)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await expect(page.navigate('https://example.com')).resolves.toMatchObject({
 				url: 'https://example.com/',
 				same: false,
@@ -626,7 +624,7 @@ describe('BrowserPage', () => {
 			// Page.navigate is never replied to — the send itself must time out.
 			replyOk(transport, 'Page.stopLoading', {})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const started = performance.now()
 			const thrown: unknown = await page
 				.navigate('https://slow.example', { timeout: 20 })
@@ -643,7 +641,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.navigate', {})
 			replyOk(transport, 'Page.stopLoading', {})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await expect(page.navigate('https://slow.example', { timeout: 20 })).rejects.toThrow(
 				'Navigation timeout',
@@ -660,7 +658,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.navigate', { errorText: 'net::ERR_FAILED' })
 			replyOk(transport, 'Page.stopLoading', {})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await expect(page.navigate('https://bad.example')).rejects.toSatisfy(isBrowserError)
 
 			expect(transport.sent.some((m) => m.method === 'Page.stopLoading')).toBe(true)
@@ -676,7 +674,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.stopLoading', {})
 			// Page.navigate is never replied to — the send itself must time out.
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const thrown: unknown = await page
 				.navigate('https://slow.example', { timeout: 20 })
 				.catch((caught: unknown) => caught)
@@ -694,7 +692,7 @@ describe('BrowserPage', () => {
 				// intentionally no reply
 			})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await expect(page.navigate('https://bad.example', { timeout: 30 })).rejects.toSatisfy(
 				isBrowserError,
 			)
@@ -709,7 +707,7 @@ describe('BrowserPage', () => {
 				// intentionally no reply
 			})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const started = performance.now()
 			const thrown: unknown = await page
 				.navigate('https://bad.example', { timeout: 30_000 })
@@ -738,7 +736,7 @@ describe('BrowserPage', () => {
 					'https://example.com/',
 				)
 
-				const page = new BrowserPage(client, 'target-1', 'session-1')
+				const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 				const started = performance.now()
 				await expect(page.navigate('https://bad.example', { timeout: 20 })).rejects.toSatisfy(
 					isBrowserError,
@@ -772,7 +770,11 @@ describe('BrowserPage', () => {
 				html: '<main><p>Hello World</p></main>',
 			})
 			scriptEvaluate(transport, (expression) => expression.includes('1 + 1'), 2)
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'main-1',
+			})
 			emitDocumentReady(transport, page)
 
 			const reading = await page.read()
@@ -806,7 +808,11 @@ describe('BrowserPage', () => {
 				title: 'Worlds',
 				html: '<p>Body</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'main-1',
+			})
 			emitDocumentReady(transport, page)
 
 			await page.read()
@@ -833,7 +839,11 @@ describe('BrowserPage', () => {
 				title: 'Frames',
 				html: '<p>Body</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'main-1',
+			})
 			emitDocumentReady(transport, page)
 			const [, child, grandchild] = await page.frames()
 			const main = await page.read()
@@ -860,7 +870,11 @@ describe('BrowserPage', () => {
 				title: 'Frames',
 				html: '<p>Body</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'main-1',
+			})
 			emitDocumentReady(transport, page)
 			const [, child, grandchild] = await page.frames()
 			const main = await page.read()
@@ -887,7 +901,11 @@ describe('BrowserPage', () => {
 				title: 'Frames',
 				html: '<p>Body</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'main-1',
+			})
 			emitDocumentReady(transport, page)
 			const [, child] = await page.frames()
 			const before = await page.read()
@@ -930,7 +948,11 @@ describe('BrowserPage', () => {
 				title: 'Frames',
 				html: '<p>Body</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'main-1',
+			})
 			emitDocumentReady(transport, page)
 			const [, child] = await page.frames()
 			const main = await page.read()
@@ -963,7 +985,11 @@ describe('BrowserPage', () => {
 				title: 'Embed',
 				html: '<p>Embedded</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'main-1',
+			})
 			const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 			page.emitter.on('session', sessions.handler)
 			transport.event(
@@ -1021,7 +1047,11 @@ describe('BrowserPage', () => {
 				title: 'Embed',
 				html: '<p>Embedded</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'main-1',
+			})
 			const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 			page.emitter.on('session', sessions.handler)
 			transport.event(
@@ -1050,7 +1080,7 @@ describe('BrowserPage', () => {
 				title: 'Home',
 				html: '<p>Body</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			emitDocumentReady(transport, page)
 
 			const reads = Promise.all([page.read(), page.read()])
@@ -1076,7 +1106,7 @@ describe('BrowserPage', () => {
 				title: 'Home',
 				html: '<p>Body</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			emitDocumentReady(transport, page)
 
 			const pending = page.read()
@@ -1106,7 +1136,11 @@ describe('BrowserPage', () => {
 				title: 'Home',
 				html: '<p>Body</p>',
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'main-1',
+			})
 			emitDocumentReady(transport, page)
 			const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 			page.emitter.on('session', sessions.handler)
@@ -1136,14 +1170,12 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 5 })
 			const captures: number[] = []
 			transport.onSend('Runtime.evaluate', (message) => captures.push(message.id))
-			const page = new BrowserPage(
-				client,
-				'target-1',
-				'session-1',
-				undefined,
-				'https://example.com/a',
-				'main-1',
-			)
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				url: 'https://example.com/a',
+				frame: 'main-1',
+			})
 			emitDocumentReady(transport, page)
 
 			const pending = page.read()
@@ -1177,7 +1209,7 @@ describe('BrowserPage', () => {
 					},
 				})
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			emitDocumentReady(transport, page)
 
 			const thrown: unknown = await page.read().catch((caught: unknown) => caught)
@@ -1196,7 +1228,7 @@ describe('BrowserPage', () => {
 
 		it('rejects a read with an aborted signal with its reason and sends nothing', async () => {
 			const { client, transport } = await createConnectedCDPClient()
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const reason = new Error('tool cancelled')
 			const controller = new AbortController()
 			controller.abort(reason)
@@ -1215,7 +1247,7 @@ describe('BrowserPage', () => {
 				replyOk(transport, 'Page.captureScreenshot', { data })
 				replyOk(transport, 'Page.printToPDF', { data })
 				replyOk(transport, 'Emulation.setDefaultBackgroundColorOverride')
-				const page = new BrowserPage(client, 'target-1', 'session-1', writer)
+				const page = new BrowserPage(client, { target: 'target-1', session: 'session-1', writer })
 				try {
 					await expect(
 						page.screenshot({ path: 'shot.png', transparent: true }),
@@ -1244,7 +1276,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Page.captureScreenshot', { data: '' })
 			replyOk(transport, 'Page.printToPDF', { data: '' })
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			try {
 				expect((await page.screenshot()).bytes).toEqual(new Uint8Array())
 				expect((await page.pdf()).bytes).toEqual(new Uint8Array())
@@ -1256,7 +1288,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Page.captureScreenshot', { data: PNG_BASE64 })
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const result = await page.screenshot()
 
 			expect(Array.from(result.bytes)).toEqual([137, 80, 78, 71, 13])
@@ -1267,7 +1299,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Page.captureScreenshot', { data: JPEG_BASE64 })
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const result = await page.screenshot({ format: 'jpeg', quality: 80 })
 
 			expect(Array.from(result.bytes)).toEqual([255, 216, 255, 224])
@@ -1280,7 +1312,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.captureScreenshot', { data: PNG_BASE64 })
 			const writer = createRecordingWriter()
 
-			const page = new BrowserPage(client, 'target-1', 'session-1', writer)
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1', writer })
 			const result = await page.screenshot({ path: '/tmp/shot.png' })
 
 			expect(writer.calls).toHaveLength(1)
@@ -1294,7 +1326,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.captureScreenshot', { data: PNG_BASE64 })
 			const writer = createRecordingWriter()
 
-			const page = new BrowserPage(client, 'target-1', 'session-1', writer)
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1', writer })
 			await page.screenshot()
 
 			expect(writer.calls).toHaveLength(0)
@@ -1305,7 +1337,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.getLayoutMetrics', { contentSize: { width: 1000, height: 2000 } })
 			replyOk(transport, 'Page.captureScreenshot', { data: PNG_BASE64 })
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await page.screenshot({ full: true })
 
 			const sent = transport.sent.find((m) => m.method === 'Page.captureScreenshot')
@@ -1317,7 +1349,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.getLayoutMetrics', {
 				cssContentSize: { width: Number.NaN, height: 2000 },
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await expect(page.screenshot({ full: true })).rejects.toThrow(
 				'full-page screenshot metrics are malformed',
@@ -1331,7 +1363,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Page.captureScreenshot', {})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await expect(page.screenshot()).rejects.toSatisfy(isBrowserError)
 		})
 	})
@@ -1416,7 +1448,7 @@ describe('BrowserPage', () => {
 			transport.onSend('Emulation.setDefaultBackgroundColorOverride', (message) => {
 				transport.fail(message.id, 'background failed')
 			})
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await expect(page.screenshot({ transparent: true, animations: false })).rejects.toThrow(
 				'background failed',
@@ -1439,7 +1471,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			const writer = createRecordingWriter()
 			replyOk(transport, 'Page.printToPDF', { data: 'JVBERg==' })
-			const page = new BrowserPage(client, 'target-1', 'session-1', writer)
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1', writer })
 
 			const result = await page.pdf({
 				path: 'report.pdf',
@@ -1479,7 +1511,7 @@ describe('BrowserPage', () => {
 
 		it('rejects invalid capture combinations and PDF bounds before CDP traffic', async () => {
 			const { client, transport } = await createConnectedCDPClient()
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await expect(page.screenshot({ full: true, clip: [0, 0, 10, 10] })).rejects.toSatisfy(
 				isBrowserError,
@@ -1497,7 +1529,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptEvaluate(transport, (expression) => expression.includes('1 + 1'), 2)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			expect(await page.evaluate('1 + 1')).toBe(2)
 		})
 
@@ -1509,7 +1541,7 @@ describe('BrowserPage', () => {
 				})
 			})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await expect(page.evaluate('x')).rejects.toSatisfy(isBrowserError)
 		})
 
@@ -1517,7 +1549,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptEvaluate(transport, (expression) => expression.includes('1 + 1'), 2)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			await page.evaluate('1 + 1')
 
 			const sent = transport.sent.find(
@@ -1540,7 +1572,7 @@ describe('BrowserPage', () => {
 				})
 			})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const thrown: unknown = await page.evaluate('bigObject').catch((caught: unknown) => caught)
 
 			expect(isBrowserError(thrown) && thrown.code === 'RESULT_LIMIT').toBe(true)
@@ -1562,7 +1594,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptFrameTree(transport)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const frames = await page.frames()
 
 			expect(frames.map(({ id, parent, name, url }) => ({ id, parent, name, url }))).toEqual([
@@ -1586,7 +1618,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptFrameTree(transport)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const frame = await page.frame('child-frame')
 
 			expect(frame?.id).toBe('child-1')
@@ -1596,7 +1628,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptFrameTree(transport)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const frame = await page.frame('https://example.com/grandchild')
 
 			expect(frame?.id).toBe('grandchild-1')
@@ -1606,7 +1638,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			scriptFrameTree(transport)
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			expect(await page.frame('does-not-exist')).toBeUndefined()
 		})
 
@@ -1614,7 +1646,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Page.getFrameTree', {})
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			expect(await page.frames()).toEqual([])
 		})
 
@@ -1628,7 +1660,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Runtime.runIfWaitingForDebugger')
 			replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 84 })
 			scriptEvaluate(transport, (expression) => expression.includes('40 + 2'), 42)
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			transport.event(
 				'Target.attachedToTarget',
@@ -1662,7 +1694,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Runtime.runIfWaitingForDebugger')
 			replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 84 })
 			scriptEvaluate(transport, (expression) => expression.includes('6 * 7'), 42)
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			transport.event(
 				'Target.attachedToTarget',
@@ -1697,7 +1729,7 @@ describe('BrowserPage', () => {
 		it('captures and decodes every document with the requested details', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'DOMSnapshot.captureSnapshot', createDOMSnapshotResult())
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			const snapshot = await page.snapshot({
 				styles: ['color'],
@@ -1725,7 +1757,7 @@ describe('BrowserPage', () => {
 		it('enforces a caller-provided aggregate node limit', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'DOMSnapshot.captureSnapshot', createDOMSnapshotResult())
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await expect(page.snapshot({ limit: 8 })).rejects.toMatchObject({
 				name: 'BrowserError',
@@ -1736,7 +1768,7 @@ describe('BrowserPage', () => {
 		it('rejects malformed protocol results instead of returning partial data', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'DOMSnapshot.captureSnapshot', {})
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await expect(page.snapshot()).rejects.toThrow('Malformed DOMSnapshot.captureSnapshot result')
 		})
@@ -1754,7 +1786,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.addScriptToEvaluateOnNewDocument')
 			replyOk(transport, 'Runtime.evaluate')
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const first = page.recorder
 			expect(first.active).toBe(false)
 			expect(transport.sent).toEqual([])
@@ -1773,7 +1805,7 @@ describe('BrowserPage', () => {
 	describe('close()', () => {
 		it('settles page close when the close reply precedes a detach that interrupts registry disable', async () => {
 			const { client, transport } = await createConnectedCDPClient()
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const disabling = new BrowserFixtureValue(false)
 			const settled = new BrowserFixtureValue(false)
 			replyOk(transport, 'WebMCP.enable')
@@ -1806,7 +1838,7 @@ describe('BrowserPage', () => {
 
 		it('closes a page whose renderer stopped answering when detach precedes the close reply', async () => {
 			const { client, transport } = await createConnectedCDPClient()
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const registry = page.registry
 			const destroyed = new BrowserFixtureValue(false)
 			const settled = new BrowserFixtureValue(false)
@@ -1848,7 +1880,11 @@ describe('BrowserPage', () => {
 
 		it('emits no frame detach after close starts while the target closure reply is pending', async () => {
 			const { client, transport } = await createConnectedCDPClient()
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'frame-1',
+			})
 			const attached = createRecorder<[frame: BrowserFrameInterface]>()
 			const detached = createRecorder<[frame: string]>()
 			page.emitter.on('attach', attached.handler)
@@ -1878,7 +1914,11 @@ describe('BrowserPage', () => {
 
 		it('emits no registry change after close starts while the target closure reply is pending', async () => {
 			const { client, transport } = await createConnectedCDPClient()
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'frame-1',
+			})
 			const registry = page.registry
 			const changes = createRecorder<[]>()
 			replyOk(transport, 'WebMCP.enable')
@@ -1938,7 +1978,7 @@ describe('BrowserPage', () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Target.closeTarget')
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			expect(page.closed).toBe(false)
 			await page.close()
 
@@ -1948,7 +1988,7 @@ describe('BrowserPage', () => {
 
 		it('is marked closed when the target is externally destroyed', async () => {
 			const { client, transport } = await createConnectedCDPClient()
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			transport.event('Target.targetDestroyed', { targetId: 'target-1' })
 
@@ -1966,7 +2006,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Page.addScriptToEvaluateOnNewDocument')
 			replyOk(transport, 'Runtime.evaluate')
 			replyOk(transport, 'Runtime.removeBinding')
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const codegen = page.recorder
 			await codegen.start()
 
@@ -1991,7 +2031,7 @@ describe('BrowserPage', () => {
 			replyOk(transport, 'Runtime.removeBinding')
 			replyOk(transport, 'Target.closeTarget')
 
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const codegen = page.recorder
 			await codegen.start()
 			await page.close()
@@ -2002,7 +2042,7 @@ describe('BrowserPage', () => {
 		it('shares one target closure across concurrent callers', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Target.closeTarget')
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await Promise.all([page.close(), page.close()])
 
@@ -2016,7 +2056,7 @@ describe('BrowserPage', () => {
 		it('detaches the local session without closing the remote target', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Target.detachFromTarget')
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await page.destroy()
 
@@ -2030,7 +2070,7 @@ describe('BrowserPage', () => {
 		it('rejects later operations without sending them to a detached session', async () => {
 			const { client, transport } = await createConnectedCDPClient()
 			replyOk(transport, 'Target.detachFromTarget')
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 			await page.destroy()
 			const sent = transport.sent.length
@@ -2049,17 +2089,12 @@ describe('BrowserPage emitter options', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		const messages = createRecorder<[message: BrowserConsoleMessage]>()
 		const failures = createRecorder<[error: unknown, event: string]>()
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			{ on: { console: messages.handler }, error: failures.handler },
-		)
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			on: { console: messages.handler },
+			error: failures.handler,
+		})
 		page.emitter.on('console', throwListenerError)
 
 		transport.event(
@@ -2079,7 +2114,7 @@ describe('BrowserPage events', () => {
 	it('emits typed dialogs that can be accepted exactly once', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Page.handleJavaScriptDialog')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const dialogs = createRecorder<[dialog: BrowserDialogInterface]>()
 		page.emitter.on('dialog', dialogs.handler)
 
@@ -2105,7 +2140,7 @@ describe('BrowserPage events', () => {
 			if (attempts.value === 1) transport.fail(message.id, 'dialog failed')
 			else transport.reply(message.id, {})
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const dialogs = createRecorder<[dialog: BrowserDialogInterface]>()
 		page.emitter.on('dialog', dialogs.handler)
 		transport.event(
@@ -2123,7 +2158,7 @@ describe('BrowserPage events', () => {
 	it('emits file choosers that set selected paths by backend node id', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'DOM.setFileInputFiles')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const choosers = createRecorder<[chooser: BrowserFileChooserInterface]>()
 		page.emitter.on('chooser', choosers.handler)
 
@@ -2149,7 +2184,7 @@ describe('BrowserPage events', () => {
 			if (attempts.value === 1) transport.fail(message.id, 'chooser failed')
 			else transport.reply(message.id, {})
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const choosers = createRecorder<[chooser: BrowserFileChooserInterface]>()
 		page.emitter.on('chooser', choosers.handler)
 		transport.event(
@@ -2166,7 +2201,7 @@ describe('BrowserPage events', () => {
 
 	it('decodes console calls and uncaught page errors', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const messages = createRecorder<[message: BrowserConsoleMessage]>()
 		const errors = createRecorder<[error: BrowserPageError]>()
 		page.emitter.on('console', messages.handler)
@@ -2214,15 +2249,12 @@ describe('BrowserPage events', () => {
 
 	it('tracks download progress and completion by guid', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			undefined,
-			'frame-1',
-			'context-1',
-		)
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+			context: 'context-1',
+		})
 		const downloads = createRecorder<[download: BrowserDownloadInterface]>()
 		page.emitter.on('download', downloads.handler)
 
@@ -2260,15 +2292,12 @@ describe('BrowserPage events', () => {
 
 	it('turns a protocol download cancel into aborted with one abort event and no complete', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			undefined,
-			'frame-1',
-			'context-1',
-		)
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+			context: 'context-1',
+		})
 		const downloads = createRecorder<[download: BrowserDownloadInterface]>()
 		page.emitter.on('download', downloads.handler)
 
@@ -2303,7 +2332,7 @@ describe('BrowserPage events', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const workers = createRecorder<[worker: BrowserWorkerInterface]>()
 		page.emitter.on('worker', workers.handler)
 
@@ -2347,7 +2376,7 @@ describe('BrowserPage events', () => {
 		replyOk(transport, 'Target.setAutoAttach')
 		const resumes: CDPSentMessage[] = []
 		transport.onSend('Runtime.runIfWaitingForDebugger', (message) => resumes.push(message))
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const workers = createRecorder<[worker: BrowserWorkerInterface]>()
 		page.emitter.on('worker', workers.handler)
 		try {
@@ -2401,7 +2430,7 @@ describe('BrowserPage events', () => {
 		const enabling: CDPSentMessage[] = []
 		transport.onSend('Runtime.enable', (message) => enabling.push(message))
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const workers = createRecorder<[worker: BrowserWorkerInterface]>()
 		page.emitter.on('worker', workers.handler)
 		try {
@@ -2452,7 +2481,7 @@ describe('BrowserPage events', () => {
 		replyOk(transport, 'Page.setInterceptFileChooserDialog')
 		replyOk(transport, 'Network.enable')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const popups = createRecorder<[page: BrowserPageInterface]>()
 		page.emitter.on('popup', popups.handler)
 
@@ -2516,18 +2545,11 @@ describe('BrowserPage events', () => {
 		replyOk(transport, 'Network.enable')
 		replyOk(transport, 'Target.setDiscoverTargets')
 		const sequence = new BrowserFixtureValue(0)
-		const page = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			() => `e${++sequence.value}`,
-		)
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			reference: () => `e${++sequence.value}`,
+		})
 		const popups = createRecorder<[page: BrowserPageInterface]>()
 		page.emitter.on('popup', popups.handler)
 
@@ -2558,32 +2580,9 @@ describe('BrowserPage events', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		scriptCDPAttach(transport)
 		const reference = createReferenceSequence()
-		const held = new BrowserPage(
-			client,
-			'target-1',
-			'session-1',
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			reference,
-		)
+		const held = new BrowserPage(client, { target: 'target-1', session: 'session-1', reference })
 		const refusal = captureError(
-			() =>
-				new BrowserPage(
-					client,
-					'target-1',
-					'session-1',
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					reference,
-				),
+			() => new BrowserPage(client, { target: 'target-1', session: 'session-1', reference }),
 		)
 		expect(isBrowserError(refusal) && refusal.code).toBe('TARGET_HELD')
 		transport.event('Target.targetCreated', {
@@ -2591,31 +2590,13 @@ describe('BrowserPage events', () => {
 		})
 
 		await client.close()
-		const replacement = new BrowserPage(
-			client,
-			'target-1',
-			'session-2',
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
+		const replacement = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-2',
 			reference,
-		)
+		})
 		await client.connect()
-		const later = new BrowserPage(
-			client,
-			'later',
-			'session-3',
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			reference,
-		)
+		const later = new BrowserPage(client, { target: 'later', session: 'session-3', reference })
 		await waitForDelay(20)
 
 		expect([held.closed, replacement.closed, later.closed]).toEqual([false, false, false])
@@ -2639,17 +2620,8 @@ describe('BrowserPage events', () => {
 		replyOk(transport, 'Page.getFrameTree', {
 			frameTree: { frame: { id: 'frame-c', url: 'https://example.com/c' } },
 		})
-		const opener = new BrowserPage(client, 'a', 'session-a')
-		const page = new BrowserPage(
-			client,
-			'b',
-			'session-b',
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			opener,
-		)
+		const opener = new BrowserPage(client, { target: 'a', session: 'session-a' })
+		const page = new BrowserPage(client, { target: 'b', session: 'session-b', opener })
 		const popups = createRecorder<[page: BrowserPageInterface]>()
 		page.emitter.on('popup', popups.handler)
 
@@ -2686,7 +2658,7 @@ describe('BrowserPage events', () => {
 			)
 			replyOk(transport, 'Target.detachFromTarget')
 			transport.onSend('Runtime.runIfWaitingForDebugger', (message) => resumes.push(message))
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			const popups = createRecorder<[page: BrowserPageInterface]>()
 			page.emitter.on('popup', popups.handler)
 			try {
@@ -2742,7 +2714,7 @@ describe('BrowserPage events', () => {
 			})
 			replyOk(transport, 'Target.detachFromTarget')
 			transport.onSend('Runtime.runIfWaitingForDebugger', (message) => resumes.push(message))
-			const page = new BrowserPage(client, 'target-1', 'session-1')
+			const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 			try {
 				transport.event(
 					'Target.attachedToTarget',
@@ -2802,7 +2774,11 @@ describe('BrowserPage events', () => {
 
 	it('emits frame attach/detach and crash lifecycle events', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const attached = createRecorder<[frame: BrowserFrameInterface]>()
 		const detached = createRecorder<[frame: string]>()
 		const crashed = createRecorder<[]>()
@@ -2826,7 +2802,11 @@ describe('BrowserPage events', () => {
 	it('forwards request, response, failure, and WebSocket entities onto the page emitter', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Network.enable')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const requests = createRecorder<[request: BrowserRequest]>()
 		const responses = createRecorder<[response: BrowserResponse]>()
 		const failures = createRecorder<[failure: BrowserRequestFailure]>()
@@ -3045,7 +3025,11 @@ describe('BrowserPage popup records', () => {
 describe('BrowserPage navigation and session events', () => {
 	it('emits a cross-document payload for the page frame and nothing for a child frame', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const navigations = createRecorder<[url: string, same: boolean]>()
 		page.emitter.on('navigate', navigations.handler)
 
@@ -3066,7 +3050,11 @@ describe('BrowserPage navigation and session events', () => {
 
 	it('updates the url and emits a same-document payload outside a navigation wait', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const navigations = createRecorder<[url: string, same: boolean]>()
 		page.emitter.on('navigate', navigations.handler)
 
@@ -3095,7 +3083,7 @@ describe('BrowserPage navigation and session events', () => {
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
 		replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 84 })
 		scriptEvaluate(transport, (expression) => expression.includes('40 + 2'), 42)
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 
@@ -3148,7 +3136,7 @@ describe('BrowserPage navigation and session events', () => {
 		transport.onSend('Page.enable', (message) => transport.fail(message.id, 'enable failed'))
 		replyOk(transport, 'Target.detachFromTarget')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 
@@ -3178,7 +3166,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
 		replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 84 })
 		scriptEvaluate(transport, (expression) => expression.includes('40 + 2'), 42)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		const detached = createRecorder<[frame: string]>()
 		page.emitter.on('session', sessions.handler)
@@ -3213,7 +3205,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
 		replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 84 })
 		scriptEvaluate(transport, (expression) => expression.includes('40 + 2'), 42)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		const detached = createRecorder<[frame: string]>()
 		page.emitter.on('session', sessions.handler)
@@ -3246,7 +3242,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		const detached = createRecorder<[frame: string]>()
 		page.emitter.on('session', sessions.handler)
@@ -3314,7 +3314,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		transport.event(
@@ -3358,7 +3362,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		transport.event(
@@ -3394,7 +3402,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		transport.event(
@@ -3445,7 +3457,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 
@@ -3488,7 +3504,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 
@@ -3531,7 +3551,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 
@@ -3568,7 +3592,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Target.detachFromTarget')
 		replyOk(transport, 'Page.createIsolatedWorld', { executionContextId: 84 })
 		scriptEvaluate(transport, (expression) => expression.includes('40 + 2'), 42)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 
@@ -3616,7 +3644,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		transport.event(
@@ -3664,7 +3696,11 @@ describe('BrowserPage out-of-process frame sessions', () => {
 		replyOk(transport, 'Page.setLifecycleEventsEnabled')
 		replyOk(transport, 'Target.setAutoAttach')
 		replyOk(transport, 'Runtime.runIfWaitingForDebugger')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		transport.event(
@@ -3708,7 +3744,11 @@ describe('BrowserPage history under the back-forward cache', () => {
 				)
 			})
 			scriptEvaluate(transport, (expression) => expression.includes('location.href'), restored)
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'frame-1',
+			})
 
 			await expect(page[direction]({ timeout: 500 })).resolves.toMatchObject({
 				url: restored,
@@ -3727,7 +3767,11 @@ describe('BrowserPage history under the back-forward cache', () => {
 			(expression) => expression.includes('location.href'),
 			'https://example.com/form',
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const settled = createRecorder<[]>()
 		const going = page.back({ condition: 'idle', timeout: 2_000 }).finally(settled.handler)
 		await waitForCondition('the history entry was requested', () =>
@@ -3762,7 +3806,11 @@ describe('BrowserPage history under the back-forward cache', () => {
 			(expression) => expression.includes('location.href'),
 			'https://example.com/form',
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const settled = createRecorder<[]>()
 		const going = page.back({ timeout: 2_000 }).finally(settled.handler)
 		await waitForCondition('the history entry was requested', () =>
@@ -3792,7 +3840,11 @@ describe('BrowserPage history under the back-forward cache', () => {
 			(expression) => expression.includes('location.href'),
 			'https://example.com/form',
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const settled = createRecorder<[]>()
 		const going = page.reload({ condition: 'load', timeout: 2_000 }).finally(settled.handler)
 		await waitForCondition('the reload was requested', () =>
@@ -3823,7 +3875,11 @@ describe('BrowserPage history under the back-forward cache', () => {
 			(expression) => expression.includes('location.href'),
 			'https://example.com/article',
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const controller = new AbortController()
 		const reason = new Error('The caller left')
 		const going = page
@@ -3860,7 +3916,11 @@ describe('BrowserPage history under the back-forward cache', () => {
 			(expression) => expression.includes('location.href'),
 			'https://example.com/article',
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		const controller = new AbortController()
 		const reason = new Error('The caller left after the restore')
 		const going = page
@@ -3908,7 +3968,11 @@ describe('BrowserPage history under the back-forward cache', () => {
 			controller.abort(reason)
 			transport.reply(message.id, { result: { value: 'https://example.com/article' } })
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 
 		await expect(page.forward({ signal: controller.signal, timeout: 2_000 })).rejects.toBe(reason)
 		expect(transport.sent.filter((message) => message.method === 'Runtime.evaluate')).toHaveLength(
@@ -3930,7 +3994,11 @@ describe('BrowserPage history under the back-forward cache', () => {
 			})
 			controller.abort(reason)
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 
 		await expect(page.back({ signal: controller.signal, timeout: 500 })).rejects.toBe(reason)
 		expect(transport.sent.map((message) => message.method)).toEqual(['Page.getNavigationHistory'])
@@ -3940,7 +4008,11 @@ describe('BrowserPage history under the back-forward cache', () => {
 		'catches %s() sending a history command under an already-aborted signal',
 		async (direction) => {
 			const { client, transport } = await createConnectedCDPClient()
-			const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+			const page = new BrowserPage(client, {
+				target: 'target-1',
+				session: 'session-1',
+				frame: 'frame-1',
+			})
 			const controller = new AbortController()
 			const reason = new Error('The caller left first')
 			controller.abort(reason)
@@ -3966,14 +4038,11 @@ describe('BrowserPage navigation completion under a signal', () => {
 				replyOk(transport, 'Page.stopLoading')
 				const reads = createRecorder<[message: CDPSentMessage]>()
 				transport.onSend('Runtime.evaluate', reads.handler)
-				const page = new BrowserPage(
-					client,
-					'target-1',
-					'session-1',
-					undefined,
-					undefined,
-					'frame-1',
-				)
+				const page = new BrowserPage(client, {
+					target: 'target-1',
+					session: 'session-1',
+					frame: 'frame-1',
+				})
 				const controller = new AbortController()
 				const reason = new Error('The caller left during the read')
 				const call = { signal: controller.signal, timeout: 2_000 }
@@ -4023,14 +4092,11 @@ describe('BrowserPage navigation completion under a signal', () => {
 					transport.reply(message.id, { result: { value: 'https://example.com/article' } })
 					controller.abort(reason)
 				})
-				const page = new BrowserPage(
-					client,
-					'target-1',
-					'session-1',
-					undefined,
-					undefined,
-					'frame-1',
-				)
+				const page = new BrowserPage(client, {
+					target: 'target-1',
+					session: 'session-1',
+					frame: 'frame-1',
+				})
 				const call = { signal: controller.signal, timeout: 2_000 }
 
 				await expect(
@@ -4065,14 +4131,11 @@ describe('BrowserPage navigation completion under a signal', () => {
 					(expression) => expression.includes('location.href'),
 					'https://example.com/article',
 				)
-				const page = new BrowserPage(
-					client,
-					'target-1',
-					'session-1',
-					undefined,
-					undefined,
-					'frame-1',
-				)
+				const page = new BrowserPage(client, {
+					target: 'target-1',
+					session: 'session-1',
+					frame: 'frame-1',
+				})
 				const call = { signal: controller.signal, timeout: 2_000 }
 
 				await expect(
@@ -4093,7 +4156,7 @@ describe('BrowserPage navigation completion under a signal', () => {
 describe('BrowserPage navigation steps', () => {
 	it('starts a record from the started step with its loader, else from a request in the current tab', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		try {
 			const record = page.navigation.record('main')
 			const started = createRecorder<[]>()
@@ -4181,7 +4244,7 @@ describe('BrowserPage navigation steps', () => {
 
 	it('carries the reason of a request in the current tab into the record, reads an unknown reason as undefined, and gives a start without a request none', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		try {
 			const form = page.navigation.record('main')
 			transport.event(
@@ -4323,7 +4386,11 @@ describe('BrowserPage navigation steps', () => {
 		'holds a pending request for one start: %s',
 		async (_name, frame, before, after, reason) => {
 			const { client, transport } = await createConnectedCDPClient()
-			const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+			const page = new BrowserPage(client, {
+				target: 'main',
+				session: 'session-main',
+				frame: 'main',
+			})
 			try {
 				for (const [method, params] of before) transport.event(method, params, 'session-main')
 				const record = page.navigation.record(frame)
@@ -4342,7 +4409,7 @@ describe('BrowserPage navigation steps', () => {
 
 	it('keeps no pending request of ten removed frames for a later start of their ids', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		try {
 			const frames = Array.from({ length: 10 }, (_, index) => `removed-${index}`)
 			for (const frame of frames) {
@@ -4405,7 +4472,7 @@ describe('BrowserPage navigation steps', () => {
 				],
 			]),
 		)
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		try {
@@ -4493,7 +4560,7 @@ describe('BrowserPage navigation steps', () => {
 		])
 			replyOk(transport, method)
 		scriptFrameTree(transport)
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		const detached = createRecorder<[frame: string]>()
 		page.emitter.on('session', sessions.handler)
@@ -4624,7 +4691,7 @@ describe('BrowserPage navigation steps', () => {
 				],
 			]),
 		)
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		try {
@@ -4749,7 +4816,7 @@ describe('BrowserPage navigation steps', () => {
 		])
 			replyOk(transport, method)
 		transport.onSend('Page.getFrameTree', (message) => trees.push(message))
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		try {
@@ -4852,7 +4919,7 @@ describe('BrowserPage navigation steps', () => {
 		])
 			replyOk(transport, method)
 		transport.onSend('Page.getFrameTree', (message) => trees.push(message))
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		try {
@@ -4944,7 +5011,7 @@ describe('BrowserPage navigation steps', () => {
 		])
 			replyOk(transport, method)
 		transport.onSend('Page.getFrameTree', (message) => trees.set(message.sessionId ?? '', message))
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		try {
@@ -5075,7 +5142,7 @@ describe('BrowserPage navigation steps', () => {
 		transport.onSend('Page.getFrameTree', (message) => {
 			if (message.sessionId === 'session-child') trees.push(message)
 		})
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		try {
@@ -5133,7 +5200,7 @@ describe('BrowserPage navigation steps', () => {
 				['session-child', { id: 'child', parentId: 'main', url: 'https://other.test/field' }],
 			]),
 		)
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		try {
@@ -5201,7 +5268,7 @@ describe('BrowserPage navigation steps', () => {
 				],
 			]),
 		)
-		const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-main', frame: 'main' })
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		try {
@@ -5276,7 +5343,11 @@ describe('BrowserPage navigation steps', () => {
 				replyOk(transport, method)
 			transport.onSend('Target.setAutoAttach', (message) => held.push(message))
 			scriptFrameTree(transport)
-			const page = new BrowserPage(client, 'main', 'session-main', undefined, undefined, 'main')
+			const page = new BrowserPage(client, {
+				target: 'main',
+				session: 'session-main',
+				frame: 'main',
+			})
 			const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 			page.emitter.on('session', sessions.handler)
 			const commit = {
@@ -5335,7 +5406,11 @@ describe('BrowserPage navigation steps', () => {
 			transport,
 			new Map([['session-orphan', { id: 'orphan-9', url: 'https://other.example/orphan' }]]),
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'main-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'main-1',
+		})
 		const sessions = createRecorder<[frame: BrowserFrameInterface]>()
 		page.emitter.on('session', sessions.handler)
 		try {

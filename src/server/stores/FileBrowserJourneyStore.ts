@@ -13,6 +13,7 @@ import {
 	BROWSER_JOURNEY_NAME_PATTERN,
 	BrowserError,
 	validateBrowserJourney,
+	validateBrowserJourneyName,
 	validateBrowserJourneyWriteOptions,
 	normalizeBrowserJourneyReason,
 } from '@src/core'
@@ -21,14 +22,28 @@ import {
 	BROWSER_JOURNEY_REVISION_FILE,
 	BROWSER_JOURNEY_LOCK_DIRECTORY,
 } from '../constants.js'
+import { translateBrowserStoreError } from '../helpers.js'
 import { FileBrowserStore } from './FileBrowserStore.js'
 
 /**
  * Persists journeys with exclusive writes and revision counters retained across deletion.
- * @remarks Requires an existing root. A live holder refuses immediately; dead or empty locks are reclaimed within a bounded attempt count.
+ *
+ * @remarks
+ * Requires an existing root. A live holder refuses immediately; dead or empty locks are reclaimed
+ * within a bounded attempt count.
+ *
  * @example
- * const store = new FileBrowserJourneyStore({ root: directory })
- * await store.set(journey)
+ * ```ts
+ * import { mkdtemp, rm } from 'node:fs/promises'
+ * import { tmpdir } from 'node:os'
+ * import { join } from 'node:path'
+ * import { FileBrowserJourneyStore } from '@orkestrel/browser/server'
+ *
+ * const root = await mkdtemp(join(tmpdir(), 'journeys-'))
+ * const store = new FileBrowserJourneyStore({ root })
+ * await store.list() // { entries: [], faults: [], truncated: false }
+ * await rm(root, { recursive: true })
+ * ```
  */
 export class FileBrowserJourneyStore implements BrowserJourneyStoreInterface {
 	readonly #files: FileBrowserStore
@@ -37,13 +52,14 @@ export class FileBrowserJourneyStore implements BrowserJourneyStoreInterface {
 		this.#files = new FileBrowserStore(options)
 	}
 
+	/** Returns the journey saved under `name` with its revision, or `undefined` when none is saved. */
 	async get(
 		name: string,
 		options?: BrowserStoreOptions,
 	): Promise<BrowserJourneyRevision | undefined> {
 		options?.signal?.throwIfAborted()
-		this.#files.validateName(name)
-		const path = this.#files.resolvePath(name, BROWSER_JOURNEY_SNAPSHOT_FILE)
+		validateBrowserJourneyName(name)
+		const path = this.#files.resolve(name, BROWSER_JOURNEY_SNAPSHOT_FILE)
 		const source = await this.#files.read(path, options)
 		if (source === undefined) return undefined
 		try {
@@ -62,7 +78,7 @@ export class FileBrowserJourneyStore implements BrowserJourneyStoreInterface {
 				throw new BrowserError('STORE_FILE', 'Journey name differs from its directory')
 			return { journey: value['journey'], revision: value['revision'] }
 		} catch (error) {
-			const translated = this.#files.translateError(path, error)
+			const translated = translateBrowserStoreError(path, error)
 			throw new BrowserError(translated.code, translated.message, {
 				...translated.context,
 				reason: normalizeBrowserJourneyReason(error),
@@ -70,6 +86,7 @@ export class FileBrowserJourneyStore implements BrowserJourneyStoreInterface {
 		}
 	}
 
+	/** Saves the journey under its name with the next revision and returns it. */
 	async set(
 		journey: BrowserJourney,
 		options?: BrowserJourneyWriteOptions,
@@ -77,13 +94,13 @@ export class FileBrowserJourneyStore implements BrowserJourneyStoreInterface {
 		options?.signal?.throwIfAborted()
 		validateBrowserJourneyWriteOptions(options)
 		const condition = { revision: options?.revision, exclusive: options?.exclusive }
-		this.#files.validateName(journey.name)
+		validateBrowserJourneyName(journey.name)
 		validateBrowserJourney(journey)
 		const owned = structuredClone(journey)
-		const path = this.#files.resolvePath(owned.name, BROWSER_JOURNEY_SNAPSHOT_FILE)
-		const counter = this.#files.resolvePath(owned.name, BROWSER_JOURNEY_REVISION_FILE)
+		const path = this.#files.resolve(owned.name, BROWSER_JOURNEY_SNAPSHOT_FILE)
+		const counter = this.#files.resolve(owned.name, BROWSER_JOURNEY_REVISION_FILE)
 		return this.#files.lock(
-			this.#files.resolvePath(owned.name, BROWSER_JOURNEY_LOCK_DIRECTORY),
+			this.#files.resolve(owned.name, BROWSER_JOURNEY_LOCK_DIRECTORY),
 			async () => {
 				const current = await this.get(owned.name, options)
 				if (
@@ -114,34 +131,33 @@ export class FileBrowserJourneyStore implements BrowserJourneyStoreInterface {
 		)
 	}
 
+	/** Removes the journey saved under `name`; a missing name is a no-op. */
 	async delete(name: string, options?: BrowserStoreOptions): Promise<void> {
 		options?.signal?.throwIfAborted()
-		this.#files.validateName(name)
+		validateBrowserJourneyName(name)
 		await this.#files.lock(
-			this.#files.resolvePath(name, BROWSER_JOURNEY_LOCK_DIRECTORY),
+			this.#files.resolve(name, BROWSER_JOURNEY_LOCK_DIRECTORY),
 			async () => {
 				const current = await this.get(name, options)
 				if (current === undefined) return
-				const counter = this.#files.resolvePath(name, BROWSER_JOURNEY_REVISION_FILE)
+				const counter = this.#files.resolve(name, BROWSER_JOURNEY_REVISION_FILE)
 				const source = await this.#files.read(counter, options)
 				const previous = source === undefined ? 0 : Number(source)
 				if (!isSafeInteger(previous) || previous < 0 || source?.trim() === '')
 					throw new BrowserError('STORE_FILE', `Malformed revision: ${counter}`)
 				// Preserve the committed revision even if a process exited before updating its counter.
 				await this.#files.write(counter, String(Math.max(previous, current.revision ?? 0)), options)
-				await this.#files.remove(
-					this.#files.resolvePath(name, BROWSER_JOURNEY_SNAPSHOT_FILE),
-					options,
-				)
+				await this.#files.remove(this.#files.resolve(name, BROWSER_JOURNEY_SNAPSHOT_FILE), options)
 			},
 			options,
 		)
 	}
 
+	/** Returns one page of the saved journeys sorted by name, with the entries it could not read in `faults`. */
 	async list(options?: BrowserStorePageOptions): Promise<BrowserStorePage<BrowserJourneyRevision>> {
 		options?.signal?.throwIfAborted()
 		return this.#files.list(
-			this.#files.resolvePath(),
+			this.#files.resolve(),
 			async (name) => {
 				if (!BROWSER_JOURNEY_NAME_PATTERN.test(name)) return undefined
 				return this.get(name, options)

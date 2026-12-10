@@ -16,7 +16,7 @@ describe('BrowserNetworkManager', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Network.enable')
 		replyOk(transport, 'Network.getResponseBody', { body, base64Encoded: true })
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		try {
 			await expect(page.network.body('malformed')).rejects.toMatchObject({
 				code: 'PROTOCOL',
@@ -29,7 +29,11 @@ describe('BrowserNetworkManager', () => {
 	it('decodes requests, redirects, responses, failures, and completion events', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Network.enable')
-		const page = new BrowserPage(client, 'target-1', 'session-1', undefined, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			frame: 'frame-1',
+		})
 		await page.network.start()
 		const requests = createRecorder<Parameters<(request: unknown) => void>>()
 		const responses = createRecorder<Parameters<(response: unknown) => void>>()
@@ -151,7 +155,7 @@ describe('BrowserNetworkManager', () => {
 		transport.onSend('Network.getResponseBody', (message) =>
 			transport.reply(message.id, body.value),
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		expect(await page.network.text('one')).toBe('hello')
 		body.value = { body: 'eyJvayI6dHJ1ZX0=', base64Encoded: true }
@@ -170,7 +174,7 @@ describe('BrowserNetworkManager', () => {
 		replyOk(transport, 'Network.enable')
 		replyOk(transport, 'Fetch.enable')
 		replyOk(transport, 'Fetch.fulfillRequest')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.network.routes.add(
 			{ url: '**/api', method: 'GET' },
 			async (route) =>
@@ -214,7 +218,7 @@ describe('BrowserNetworkManager', () => {
 			transport.fail(message.id, 'fulfillment failed')
 		})
 		replyOk(transport, 'Fetch.failRequest')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.network.routes.add(
 			{ url: '**/api' },
 			async (route) => await route.fulfill({ body: 'unavailable' }),
@@ -245,7 +249,7 @@ describe('BrowserNetworkManager', () => {
 		replyOk(transport, 'Network.enable')
 		replyOk(transport, 'Fetch.enable')
 		replyOk(transport, 'Fetch.failRequest')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.network.routes.add({}, async () => undefined)
 
 		transport.event(
@@ -271,7 +275,7 @@ describe('BrowserNetworkManager', () => {
 		replyOk(transport, 'Fetch.enable')
 		replyOk(transport, 'Fetch.continueRequest')
 		replyOk(transport, 'Fetch.disable')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const handler = ignoreAsyncCall
 		await page.network.routes.add({ url: '**/match' }, handler)
 
@@ -302,7 +306,7 @@ describe('BrowserNetworkManager', () => {
 			'Fetch.continueWithAuth',
 		])
 			replyOk(transport, method)
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		try {
 			await page.network.apply({
 				headers: { 'x-test': 'one' },
@@ -342,7 +346,7 @@ describe('BrowserNetworkManager', () => {
 		replyOk(transport, 'Network.enable')
 		replyOk(transport, 'Fetch.enable')
 		replyOk(transport, 'Fetch.continueWithAuth')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.network.apply({ credentials: { username: 'user', password: 'secret' } })
 
 		transport.event('Fetch.authRequired', { requestId: 'auth-1' }, 'session-1')
@@ -365,7 +369,7 @@ describe('BrowserNetworkManager', () => {
 	it('promotes WebSocket frames, errors, and close into a typed socket entity', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Network.enable')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.network.start()
 		const sockets = createRecorder<[socket: BrowserWebSocketInterface]>()
 		page.network.emitter.on('socket', sockets.handler)
@@ -407,7 +411,7 @@ describe('BrowserNetworkManager', () => {
 		transport.onSend('Network.disable', (message) => {
 			transport.fail(message.id, 'disable failed')
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.network.start()
 		const sockets = createRecorder<[socket: BrowserWebSocketInterface]>()
 		page.network.emitter.on('socket', sockets.handler)

@@ -8,9 +8,21 @@ import {
 	isRecord,
 	isString,
 } from '@orkestrel/contract'
+import type { BrowserErrorContextInterface } from './types.js'
 
-/** Checks error metadata while retaining non-finite numbers that describe refused inputs. */
-export class BrowserErrorContext {
+/**
+ * Checks error metadata while retaining non-finite numbers that describe refused inputs.
+ *
+ * @example
+ * ```ts
+ * import { BrowserErrorContext } from '@orkestrel/browser'
+ *
+ * const context = new BrowserErrorContext()
+ * console.log(context.matches({ attempts: 3, label: 'open', limit: Number.POSITIVE_INFINITY }))
+ * console.log(context.matches({ callback: Symbol('refused') }))
+ * ```
+ */
+export class BrowserErrorContext implements BrowserErrorContextInterface {
 	readonly #visited = new WeakMap<object, boolean>()
 
 	matches(value: unknown): boolean {

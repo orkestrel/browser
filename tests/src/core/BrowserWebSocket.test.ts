@@ -1,4 +1,3 @@
-import { BrowserWebSocket } from '../../../src/core/BrowserWebSocket.js'
 /**
  * src/core/BrowserWebSocket.ts tests.
  *
@@ -6,7 +5,8 @@ import { BrowserWebSocket } from '../../../src/core/BrowserWebSocket.js'
  * the real class and reads what its emitter published.
  */
 
-import type { BrowserWebSocketFrame } from '@src/core'
+import type { BrowserWebSocketFrame, BrowserWebSocketOptions } from '@src/core'
+import { BrowserWebSocket } from '@src/core'
 import { describe, expect, it } from 'vitest'
 
 import { createRecorder, requireValue } from '@orkestrel/test'
@@ -15,16 +15,24 @@ const FRAME: BrowserWebSocketFrame = { opcode: 1, data: 'hello', masked: false, 
 
 describe('BrowserWebSocket', () => {
 	it('reports the identity it was constructed with', () => {
-		const drivers = createRecorder<Parameters<ConstructorParameters<typeof BrowserWebSocket>[2]>>()
-		const socket = new BrowserWebSocket('request-1', 'wss://example.com/live', drivers.handler)
+		const drivers = createRecorder<Parameters<BrowserWebSocketOptions['drive']>>()
+		const socket = new BrowserWebSocket({
+			id: 'request-1',
+			url: 'wss://example.com/live',
+			drive: drivers.handler,
+		})
 
 		for (const name of ['receive', 'transmit', 'fail', 'close']) expect(name in socket).toBe(false)
 		expect([socket.id, socket.url]).toStrictEqual(['request-1', 'wss://example.com/live'])
 	})
 
 	it('publishes received and transmitted frames on their own events', () => {
-		const drivers = createRecorder<Parameters<ConstructorParameters<typeof BrowserWebSocket>[2]>>()
-		const socket = new BrowserWebSocket('request-1', 'wss://example.com/live', drivers.handler)
+		const drivers = createRecorder<Parameters<BrowserWebSocketOptions['drive']>>()
+		const socket = new BrowserWebSocket({
+			id: 'request-1',
+			url: 'wss://example.com/live',
+			drive: drivers.handler,
+		})
 		const received = createRecorder<[frame: BrowserWebSocketFrame]>()
 		const transmitted = createRecorder<[frame: BrowserWebSocketFrame]>()
 		socket.emitter.on('receive', received.handler)
@@ -38,8 +46,12 @@ describe('BrowserWebSocket', () => {
 	})
 
 	it('publishes a failure message on the error event', () => {
-		const drivers = createRecorder<Parameters<ConstructorParameters<typeof BrowserWebSocket>[2]>>()
-		const socket = new BrowserWebSocket('request-1', 'wss://example.com/live', drivers.handler)
+		const drivers = createRecorder<Parameters<BrowserWebSocketOptions['drive']>>()
+		const socket = new BrowserWebSocket({
+			id: 'request-1',
+			url: 'wss://example.com/live',
+			drive: drivers.handler,
+		})
 		const errors = createRecorder<[message: string]>()
 		socket.emitter.on('error', errors.handler)
 
@@ -49,8 +61,12 @@ describe('BrowserWebSocket', () => {
 	})
 
 	it('closes once, carrying the timestamp, and destroys its emitter', () => {
-		const drivers = createRecorder<Parameters<ConstructorParameters<typeof BrowserWebSocket>[2]>>()
-		const socket = new BrowserWebSocket('request-1', 'wss://example.com/live', drivers.handler)
+		const drivers = createRecorder<Parameters<BrowserWebSocketOptions['drive']>>()
+		const socket = new BrowserWebSocket({
+			id: 'request-1',
+			url: 'wss://example.com/live',
+			drive: drivers.handler,
+		})
 		const closes = createRecorder<[timestamp: number]>()
 		socket.emitter.on('close', closes.handler)
 
@@ -62,8 +78,12 @@ describe('BrowserWebSocket', () => {
 	})
 
 	it('drops every frame delivered after the close', () => {
-		const drivers = createRecorder<Parameters<ConstructorParameters<typeof BrowserWebSocket>[2]>>()
-		const socket = new BrowserWebSocket('request-1', 'wss://example.com/live', drivers.handler)
+		const drivers = createRecorder<Parameters<BrowserWebSocketOptions['drive']>>()
+		const socket = new BrowserWebSocket({
+			id: 'request-1',
+			url: 'wss://example.com/live',
+			drive: drivers.handler,
+		})
 		const received = createRecorder<[frame: BrowserWebSocketFrame]>()
 		const transmitted = createRecorder<[frame: BrowserWebSocketFrame]>()
 		const errors = createRecorder<[message: string]>()

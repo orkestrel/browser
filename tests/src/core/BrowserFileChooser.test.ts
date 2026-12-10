@@ -1,9 +1,8 @@
 /**
  * src/core/BrowserFileChooser.ts tests.
  *
- * `BrowserFileChooser` is interned rather than barrelled, so it is imported by path. Each
- * case drives the real class over a real `BrowserPage` on the in-memory CDP transport and
- * asserts on the `DOM.setFileInputFiles` frames it produced.
+ * Each case drives the real class over a real `BrowserPage` on the in-memory CDP transport
+ * and asserts on the `DOM.setFileInputFiles` frames it produced.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -15,14 +14,14 @@ describe('BrowserFileChooser', () => {
 	it('reports whether the intercepted input accepts several files', async () => {
 		const { page } = await createAttachedPage()
 
-		expect(new BrowserFileChooser(page, 7, true).multiple).toBe(true)
-		expect(new BrowserFileChooser(page, 7, false).multiple).toBe(false)
+		expect(new BrowserFileChooser(page, { backend: 7, multiple: true }).multiple).toBe(true)
+		expect(new BrowserFileChooser(page, { backend: 7, multiple: false }).multiple).toBe(false)
 	})
 
 	it('uploads the named files against the intercepted backend node', async () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'DOM.setFileInputFiles')
-		const chooser = new BrowserFileChooser(page, 42, true)
+		const chooser = new BrowserFileChooser(page, { backend: 42, multiple: true })
 
 		await chooser.upload(['one.txt', 'two.txt'])
 
@@ -34,7 +33,7 @@ describe('BrowserFileChooser', () => {
 	it('dismisses by clearing the input selection', async () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'DOM.setFileInputFiles')
-		const chooser = new BrowserFileChooser(page, 42, false)
+		const chooser = new BrowserFileChooser(page, { backend: 42, multiple: false })
 
 		await chooser.dismiss()
 
@@ -48,11 +47,13 @@ describe('BrowserFileChooser', () => {
 		replyOk(transport, 'DOM.setFileInputFiles')
 
 		await expect(
-			new BrowserFileChooser(page, 1, false).upload(['one.txt']),
+			new BrowserFileChooser(page, { backend: 1, multiple: false }).upload(['one.txt']),
 		).resolves.toBeUndefined()
-		await expect(new BrowserFileChooser(page, 1, false).upload([])).resolves.toBeUndefined()
 		await expect(
-			new BrowserFileChooser(page, 1, false).upload(['one.txt', 'two.txt']),
+			new BrowserFileChooser(page, { backend: 1, multiple: false }).upload([]),
+		).resolves.toBeUndefined()
+		await expect(
+			new BrowserFileChooser(page, { backend: 1, multiple: false }).upload(['one.txt', 'two.txt']),
 		).rejects.toThrow('Single file chooser cannot accept multiple files')
 
 		expect(readCDPParams(transport, 'DOM.setFileInputFiles')).toHaveLength(2)
@@ -61,8 +62,8 @@ describe('BrowserFileChooser', () => {
 	it('refuses a second decision after an upload or a dismissal', async () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'DOM.setFileInputFiles')
-		const uploaded = new BrowserFileChooser(page, 1, true)
-		const dismissed = new BrowserFileChooser(page, 1, true)
+		const uploaded = new BrowserFileChooser(page, { backend: 1, multiple: true })
+		const dismissed = new BrowserFileChooser(page, { backend: 1, multiple: true })
 
 		await uploaded.upload(['one.txt'])
 		await dismissed.dismiss()
@@ -81,7 +82,7 @@ describe('BrowserFileChooser', () => {
 			if (attempts.value === 1) transport.fail(message.id, 'input detached')
 			else transport.reply(message.id, {})
 		})
-		const chooser = new BrowserFileChooser(page, 1, true)
+		const chooser = new BrowserFileChooser(page, { backend: 1, multiple: true })
 
 		await expect(chooser.upload(['one.txt'])).rejects.toThrow('input detached')
 		await expect(chooser.dismiss()).resolves.toBeUndefined()

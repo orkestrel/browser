@@ -1,10 +1,9 @@
 import type {
-	BrowserEpochFunction,
 	BrowserFrameInterface,
+	BrowserFrameOptions,
 	BrowserHandleInterface,
 	BrowserContentInterface,
 	BrowserCallOptions,
-	BrowserSessionFunction,
 	CDPHandler,
 	CDPClientInterface,
 } from './types.js'
@@ -20,55 +19,46 @@ import { isRecord, isString } from '@orkestrel/contract'
  * Represents one attached document frame, evaluated through its own CDP execution world.
  *
  * @remarks
- * The optional `epoch` constructor parameter reads the frame's navigation counter, which lets
- * `read()` mark a reading stale after a later navigation. The optional `world` parameter
- * resolves a cached isolated-world context, which lets a page share one world across reads.
- * The owning page supplies these callbacks for its documents.
+ * The optional `epoch` option reads the frame's navigation counter, which lets `read()` mark a
+ * reading stale after a later navigation. The optional `world` option resolves a cached
+ * isolated-world context, which lets a page share one world across reads. The owning page
+ * supplies these callbacks for its documents.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * const [frame] = page.frames()
+ * console.log(frame?.id, frame?.url, await frame?.title())
+ * await browser.destroy()
+ * ```
  */
 export class BrowserFrame implements BrowserFrameInterface {
 	readonly #client: CDPClientInterface
-	readonly #session: string | BrowserSessionFunction
+	readonly #session: BrowserFrameOptions['session']
 	readonly #id: string
-	readonly #parent: string | undefined
-	readonly #name: string | undefined
+	readonly #parent: BrowserFrameOptions['parent']
+	readonly #name: BrowserFrameOptions['name']
 	readonly #isolated: boolean
-	readonly #epoch: BrowserEpochFunction | undefined
-	readonly #world: ((session: string, options?: BrowserCallOptions) => Promise<number>) | undefined
-	readonly #assertion: (() => void) | undefined
-	#url:
-		| string
-		| {
-				readonly get: () => string
-				readonly set: (url: string) => void
-		  }
+	readonly #epoch: BrowserFrameOptions['epoch']
+	readonly #world: BrowserFrameOptions['world']
+	readonly #assertion: BrowserFrameOptions['assert']
+	#url: BrowserFrameOptions['url']
 
-	constructor(
-		client: CDPClientInterface,
-		session: string | BrowserSessionFunction,
-		id: string,
-		url:
-			| string
-			| {
-					readonly get: () => string
-					readonly set: (url: string) => void
-			  },
-		parent?: string,
-		name?: string,
-		isolated = true,
-		epoch?: BrowserEpochFunction,
-		world?: (session: string, options?: BrowserCallOptions) => Promise<number>,
-		assert?: () => void,
-	) {
+	constructor(client: CDPClientInterface, options: BrowserFrameOptions) {
 		this.#client = client
-		this.#session = session
-		this.#id = id
-		this.#url = url
-		this.#parent = parent
-		this.#name = name
-		this.#isolated = isolated
-		this.#epoch = epoch
-		this.#world = world
-		this.#assertion = assert
+		this.#session = options.session
+		this.#id = options.id
+		this.#url = options.url
+		this.#parent = options.parent
+		this.#name = options.name
+		this.#isolated = options.isolated ?? true
+		this.#epoch = options.epoch
+		this.#world = options.world
+		this.#assertion = options.assert
 	}
 
 	get id(): string {
@@ -172,7 +162,7 @@ export class BrowserFrame implements BrowserFrameInterface {
 				frame: this.#id,
 			})
 		}
-		return new BrowserHandle(this.#client, session, result['result']['objectId'])
+		return new BrowserHandle(this.#client, { session, id: result['result']['objectId'] })
 	}
 
 	async send(

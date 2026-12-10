@@ -1,9 +1,8 @@
 /**
  * src/core/BrowserDialog.ts tests.
  *
- * `BrowserDialog` is interned rather than barrelled, so it is imported by path the way
- * `BrowserHandle.test.ts` imports its subject. Each case drives the real class over a
- * real `BrowserPage` on the in-memory CDP transport.
+ * Each case drives the real class, imported from its file, over a real `BrowserPage` on
+ * the in-memory CDP transport.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -14,7 +13,11 @@ import { createAttachedPage, readCDPParams, replyOk } from '../../setup.js'
 describe('BrowserDialog', () => {
 	it('reports the category, message, and default it was constructed with', async () => {
 		const { page } = await createAttachedPage()
-		const dialog = new BrowserDialog(page, 'prompt', 'Your name?', 'Ada')
+		const dialog = new BrowserDialog(page, {
+			category: 'prompt',
+			message: 'Your name?',
+			default: 'Ada',
+		})
 
 		expect([dialog.category, dialog.message, dialog.default]).toStrictEqual([
 			'prompt',
@@ -26,7 +29,11 @@ describe('BrowserDialog', () => {
 	it('accepts with the supplied prompt text', async () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'Page.handleJavaScriptDialog')
-		const dialog = new BrowserDialog(page, 'prompt', 'Your name?', '')
+		const dialog = new BrowserDialog(page, {
+			category: 'prompt',
+			message: 'Your name?',
+			default: '',
+		})
 
 		await dialog.accept('Grace')
 
@@ -38,11 +45,19 @@ describe('BrowserDialog', () => {
 	it('accepts with no prompt text and dismisses without one', async () => {
 		const accepted = await createAttachedPage()
 		replyOk(accepted.transport, 'Page.handleJavaScriptDialog')
-		await new BrowserDialog(accepted.page, 'alert', 'Saved', '').accept()
+		await new BrowserDialog(accepted.page, {
+			category: 'alert',
+			message: 'Saved',
+			default: '',
+		}).accept()
 
 		const dismissed = await createAttachedPage()
 		replyOk(dismissed.transport, 'Page.handleJavaScriptDialog')
-		await new BrowserDialog(dismissed.page, 'confirm', 'Sure?', '').dismiss()
+		await new BrowserDialog(dismissed.page, {
+			category: 'confirm',
+			message: 'Sure?',
+			default: '',
+		}).dismiss()
 
 		expect(readCDPParams(accepted.transport, 'Page.handleJavaScriptDialog')).toStrictEqual([
 			{ accept: true },
@@ -55,8 +70,12 @@ describe('BrowserDialog', () => {
 	it('refuses a second decision after an accept or a dismiss', async () => {
 		const { page, transport } = await createAttachedPage()
 		replyOk(transport, 'Page.handleJavaScriptDialog')
-		const accepted = new BrowserDialog(page, 'confirm', 'Sure?', '')
-		const dismissed = new BrowserDialog(page, 'confirm', 'Sure?', '')
+		const accepted = new BrowserDialog(page, { category: 'confirm', message: 'Sure?', default: '' })
+		const dismissed = new BrowserDialog(page, {
+			category: 'confirm',
+			message: 'Sure?',
+			default: '',
+		})
 
 		await accepted.accept()
 		await dismissed.dismiss()
@@ -73,7 +92,7 @@ describe('BrowserDialog', () => {
 			if (attempts.value === 1) transport.fail(message.id, 'dialog gone')
 			else transport.reply(message.id, {})
 		})
-		const dialog = new BrowserDialog(page, 'alert', 'Saved', '')
+		const dialog = new BrowserDialog(page, { category: 'alert', message: 'Saved', default: '' })
 
 		await expect(dialog.accept()).rejects.toThrow('dialog gone')
 		await expect(dialog.dismiss()).resolves.toBeUndefined()

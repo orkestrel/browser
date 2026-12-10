@@ -1,5 +1,6 @@
 import type {
 	BrowserDownloadEventMap,
+	BrowserDownloadInput,
 	BrowserDownloadInterface,
 	BrowserDownloadProgress,
 	BrowserDownloadStatus,
@@ -7,13 +8,35 @@ import type {
 } from './types.js'
 import type { EmitterInterface } from '@orkestrel/emitter'
 import { Emitter } from '@orkestrel/emitter'
+import {
+	isFunction,
+	isString,
+	optionalOption,
+	requiredOption,
+	resolveOptions,
+} from '@orkestrel/contract'
 
 /**
  * Represents one Chromium download and its progress lifecycle.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com/files' })
+ * page.emitter.on('download', (download) => {
+ *   download.emitter.on('complete', (path) => console.log(download.name, path))
+ *   console.log(download.id, download.url, download.status)
+ * })
+ * await (await page.elements.find({ css: 'a[download]' }))[0]?.click()
+ * await browser.destroy()
+ * ```
  */
 export class BrowserDownload implements BrowserDownloadInterface {
 	readonly #client: CDPClientInterface
-	readonly #context: string | undefined
+	readonly #context: BrowserDownloadInput['context']
 	readonly #emitter: Emitter<BrowserDownloadEventMap>
 	readonly #id: string
 	readonly #url: string
@@ -23,21 +46,21 @@ export class BrowserDownload implements BrowserDownloadInterface {
 	#total = 0
 	#path: string | undefined
 
-	constructor(
-		client: CDPClientInterface,
-		id: string,
-		url: string,
-		name: string,
-		context?: string,
-		drive?: (update: (progress: BrowserDownloadProgress) => void) => void,
-	) {
+	constructor(client: CDPClientInterface, input: BrowserDownloadInput) {
+		const resolved = resolveOptions(input, {
+			id: requiredOption(isString),
+			url: requiredOption(isString),
+			name: requiredOption(isString),
+			context: optionalOption(isString),
+			drive: optionalOption(isFunction),
+		})
 		this.#client = client
-		this.#context = context
-		this.#id = id
-		this.#url = url
-		this.#name = name
+		this.#context = resolved.context
+		this.#id = resolved.id
+		this.#url = resolved.url
+		this.#name = resolved.name
 		this.#emitter = new Emitter()
-		drive?.(this.#update.bind(this))
+		resolved.drive?.(this.#update.bind(this))
 	}
 
 	get emitter(): EmitterInterface<BrowserDownloadEventMap> {

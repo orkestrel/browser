@@ -1,12 +1,11 @@
 import type {
 	BrowserCallOptions,
-	BrowserNavigationEventMap,
 	BrowserNavigationManagerInterface,
+	BrowserNavigationManagerOptions,
 	BrowserNavigationRecordInterface,
 	BrowserPageInterface,
 	CDPClientInterface,
 } from './types.js'
-import type { EmitterInterface } from '@orkestrel/emitter'
 import { BrowserNavigationRecord } from './BrowserNavigationRecord.js'
 import { BROWSER_DEFAULT_TIMEOUT_MS } from './constants.js'
 import { validateBrowserPageOpen, matchesBrowserURL, validateBrowserTimeout } from './helpers.js'
@@ -24,14 +23,27 @@ import { isString } from '@orkestrel/contract'
  * when the page closes.
  *
  * @remarks The owner exposes this entity through `page.navigation`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * const url = await page.navigation.wait('https://example.com/done', { timeout: 5_000 })
+ * await page.navigation.idle()
+ * console.log(url)
+ * await browser.destroy()
+ * ```
  */
 export class BrowserNavigationManager implements BrowserNavigationManagerInterface {
 	readonly #page: BrowserPageInterface
 	readonly #client: CDPClientInterface
 	readonly #session: string
-	readonly #loader: () => string | undefined
-	readonly #steps: EmitterInterface<BrowserNavigationEventMap>
-	readonly #parent: (frame: string) => string | undefined
+	readonly #loader: BrowserNavigationManagerOptions['loader']
+	readonly #steps: BrowserNavigationManagerOptions['steps']
+	readonly #parent: BrowserNavigationManagerOptions['parent']
 	// Aborts with the page-closed error when the page closes, which ends every record.
 	readonly #lifetime = new AbortController()
 	readonly #waits: Map<
@@ -49,20 +61,13 @@ export class BrowserNavigationManager implements BrowserNavigationManagerInterfa
 	readonly #lifecycleHandler = this.#handleLifecycle.bind(this)
 	readonly #closeHandler = this.#handleClose.bind(this)
 
-	constructor(
-		page: BrowserPageInterface,
-		client: CDPClientInterface,
-		session: string,
-		loader: () => string | undefined,
-		steps: EmitterInterface<BrowserNavigationEventMap>,
-		parent: (frame: string) => string | undefined,
-	) {
+	constructor(page: BrowserPageInterface, options: BrowserNavigationManagerOptions) {
 		this.#page = page
-		this.#client = client
-		this.#session = session
-		this.#loader = loader
-		this.#steps = steps
-		this.#parent = parent
+		this.#client = options.client
+		this.#session = options.session
+		this.#loader = options.loader
+		this.#steps = options.steps
+		this.#parent = options.parent
 		this.#page.emitter.on('navigate', this.#navigateHandler)
 		this.#page.emitter.on('close', this.#closeHandler)
 		this.#client.subscribe('Page.lifecycleEvent', this.#lifecycleHandler, this.#session)
@@ -83,13 +88,12 @@ export class BrowserNavigationManager implements BrowserNavigationManagerInterfa
 
 	record(frame: string): BrowserNavigationRecordInterface {
 		validateBrowserPageOpen(this.#page, this.#client)
-		return new BrowserNavigationRecord(
-			this.#steps,
-			this.#page.id,
-			this.#parent,
+		return new BrowserNavigationRecord(this.#steps, {
+			main: this.#page.id,
+			parent: this.#parent,
 			frame,
-			this.#lifetime.signal,
-		)
+			signal: this.#lifetime.signal,
+		})
 	}
 
 	#park(pattern: string | undefined, timeout: number, signal?: AbortSignal): Promise<string> {

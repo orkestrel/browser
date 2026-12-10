@@ -12,7 +12,7 @@ describe('BrowserRouteManager', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		for (const method of ['Network.enable', 'Fetch.enable', 'Fetch.disable'])
 			replyOk(transport, method)
-		const page = new BrowserPage(client, 'target', 'session')
+		const page = new BrowserPage(client, { target: 'target', session: 'session' })
 		try {
 			const routes = page.network.routes
 			expect(page.network.routes).toBe(routes)
@@ -38,7 +38,7 @@ describe('BrowserRouteManager', () => {
 			if (refusing.value) transport.fail(message.id, 'Fetch refused')
 			else transport.reply(message.id, {})
 		})
-		const page = new BrowserPage(client, 'target', 'session')
+		const page = new BrowserPage(client, { target: 'target', session: 'session' })
 		try {
 			await expect(
 				page.network.routes.add({ url: '**/failed' }, async (route) => await route.abort()),

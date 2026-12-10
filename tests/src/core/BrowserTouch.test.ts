@@ -53,7 +53,9 @@ describe('BrowserTouch', () => {
 			if (message.params?.['type'] === 'touchEnd') transport.fail(message.id, 'end failed')
 			else transport.reply(message.id, {})
 		})
-		const touch = new BrowserTouch(new BrowserPage(client, 'target-1', 'session-1'))
+		const touch = new BrowserTouch(
+			new BrowserPage(client, { target: 'target-1', session: 'session-1' }),
+		)
 
 		await expect(touch.tap({ x: 5, y: 6 })).rejects.toThrow('end failed')
 

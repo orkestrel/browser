@@ -2,23 +2,39 @@ import type {
 	BrowserRouteDefinition,
 	BrowserRouteHandler,
 	BrowserRouteManagerInterface,
+	BrowserRouteManagerOptions,
 	BrowserRouteQuery,
 } from './types.js'
 
-/** Manages the routes owned by a page network and synchronizes its Fetch configuration. */
+/**
+ * Manages the routes owned by a page network and synchronizes its Fetch configuration.
+ *
+ * @example
+ * ```ts
+ * import { BrowserRouteManager } from '@orkestrel/browser'
+ * import type { BrowserRouteDefinition } from '@orkestrel/browser'
+ *
+ * const definitions: BrowserRouteDefinition[] = []
+ * const routes = new BrowserRouteManager(definitions, {
+ *   start: async () => undefined,
+ *   configure: async () => undefined,
+ * })
+ * const handler = async () => undefined
+ * await routes.add({ url: '*' }, handler)
+ * console.log(definitions.length)
+ * await routes.clear()
+ * console.log(definitions.length)
+ * ```
+ */
 export class BrowserRouteManager implements BrowserRouteManagerInterface {
 	readonly #definitions: BrowserRouteDefinition[]
-	readonly #start: () => Promise<void>
-	readonly #configure: () => Promise<void>
+	readonly #start: BrowserRouteManagerOptions['start']
+	readonly #configure: BrowserRouteManagerOptions['configure']
 
-	constructor(
-		definitions: BrowserRouteDefinition[],
-		start: () => Promise<void>,
-		configure: () => Promise<void>,
-	) {
+	constructor(definitions: BrowserRouteDefinition[], options: BrowserRouteManagerOptions) {
 		this.#definitions = definitions
-		this.#start = start
-		this.#configure = configure
+		this.#start = options.start
+		this.#configure = options.configure
 	}
 
 	async add(query: BrowserRouteQuery, handler: BrowserRouteHandler): Promise<void> {

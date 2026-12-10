@@ -1,15 +1,39 @@
 import type { Readable } from 'node:stream'
-import { isString } from '@orkestrel/contract'
+import type { BrowserEndpointInterface, BrowserEndpointOptions } from './types.js'
+import { instanceOf, isString, requiredOption, resolveOptionFields } from '@orkestrel/contract'
 import { BrowserError } from '@src/core'
 import { BROWSER_DEVTOOLS_PATTERN } from './constants.js'
 
-/** Reads the announced CDP endpoint while continuing to drain the browser's standard error. */
-export class BrowserEndpoint {
+/**
+ * Reads the announced CDP endpoint while continuing to drain the browser's standard error.
+ *
+ * @remarks
+ * `endpoint` resolves with the `ws://` URL of the first `DevTools listening on` line, split across
+ * chunks and line endings, and rejects with `options.signal`'s reason on abort or with a coded
+ * `CONNECTION` error when the stream closes first. After it resolves, the stream keeps draining
+ * until it closes so the browser's logging never fills the pipe.
+ *
+ * @example
+ * ```ts
+ * import { Readable } from 'node:stream'
+ * import { BrowserEndpoint } from '@orkestrel/browser/server'
+ *
+ * const stderr = Readable.from(['DevTools listening on ws://127.0.0.1:9222/devtools/browser/id\n'])
+ * const reader = new BrowserEndpoint(stderr, { signal: new AbortController().signal })
+ * await reader.endpoint // 'ws://127.0.0.1:9222/devtools/browser/id'
+ * ```
+ */
+export class BrowserEndpoint implements BrowserEndpointInterface {
 	readonly #completion = Promise.withResolvers<string>()
 	#pending = ''
 	#endpoint: string | undefined
 
-	constructor(stream: Readable, signal: AbortSignal) {
+	constructor(stream: Readable, options: BrowserEndpointOptions) {
+		const { signal } = resolveOptionFields(
+			options,
+			{ signal: requiredOption(instanceOf(AbortSignal)) },
+			{ door: 'BrowserEndpoint' },
+		)
 		if (signal.aborted) this.#completion.reject(signal.reason)
 		signal.addEventListener('abort', () => this.#completion.reject(signal.reason), { once: true })
 		stream.on('error', this.#completion.reject)

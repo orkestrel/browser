@@ -1,9 +1,8 @@
 /**
  * src/core/BrowserDownload.ts tests.
  *
- * `BrowserDownload` is interned rather than barrelled, so it is imported by path. The
- * class projects `Browser.downloadProgress` records onto its own state and events, so
- * each case drives its constructor callback with a real progress record and reads both.
+ * The class projects `Browser.downloadProgress` records onto its own state and events, so
+ * each case drives its `drive` callback with a real progress record and reads both.
  */
 
 import type { BrowserDownloadProgress } from '@src/core'
@@ -16,14 +15,12 @@ describe('BrowserDownload', () => {
 	it('reports its identity and a pending, empty progress before any update', async () => {
 		const { client } = await createConnectedCDPClient()
 		const drivers = createRecorder<[(progress: BrowserDownloadProgress) => void]>()
-		const download = new BrowserDownload(
-			client,
-			'download-1',
-			'https://example.com/f',
-			'f.txt',
-			undefined,
-			drivers.handler,
-		)
+		const download = new BrowserDownload(client, {
+			id: 'download-1',
+			url: 'https://example.com/f',
+			name: 'f.txt',
+			drive: drivers.handler,
+		})
 
 		expect('update' in download).toBe(false)
 		expect([download.id, download.url, download.name]).toStrictEqual([
@@ -42,14 +39,12 @@ describe('BrowserDownload', () => {
 	it('publishes each in-flight progress record without completing', async () => {
 		const { client } = await createConnectedCDPClient()
 		const drivers = createRecorder<[(progress: BrowserDownloadProgress) => void]>()
-		const download = new BrowserDownload(
-			client,
-			'download-1',
-			'https://example.com/f',
-			'f.txt',
-			undefined,
-			drivers.handler,
-		)
+		const download = new BrowserDownload(client, {
+			id: 'download-1',
+			url: 'https://example.com/f',
+			name: 'f.txt',
+			drive: drivers.handler,
+		})
 		const progress = createRecorder<[received: number, total: number]>()
 		download.emitter.on('progress', progress.handler)
 
@@ -66,14 +61,12 @@ describe('BrowserDownload', () => {
 	it('completes with the written path and destroys its emitter', async () => {
 		const { client } = await createConnectedCDPClient()
 		const drivers = createRecorder<[(progress: BrowserDownloadProgress) => void]>()
-		const download = new BrowserDownload(
-			client,
-			'download-1',
-			'https://example.com/f',
-			'f.txt',
-			undefined,
-			drivers.handler,
-		)
+		const download = new BrowserDownload(client, {
+			id: 'download-1',
+			url: 'https://example.com/f',
+			name: 'f.txt',
+			drive: drivers.handler,
+		})
 		const completions = createRecorder<[path: string | undefined]>()
 		download.emitter.on('complete', completions.handler)
 
@@ -93,14 +86,13 @@ describe('BrowserDownload', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Browser.cancelDownload')
 		const drivers = createRecorder<[(progress: BrowserDownloadProgress) => void]>()
-		const download = new BrowserDownload(
-			client,
-			'download-1',
-			'https://example.com/f',
-			'f.txt',
-			'context-1',
-			drivers.handler,
-		)
+		const download = new BrowserDownload(client, {
+			id: 'download-1',
+			url: 'https://example.com/f',
+			name: 'f.txt',
+			context: 'context-1',
+			drive: drivers.handler,
+		})
 
 		await download.abort()
 		requireValue(drivers.calls[0]?.[0])({ status: 'aborted', received: 0, total: 0 })
@@ -116,14 +108,12 @@ describe('BrowserDownload', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Browser.cancelDownload')
 		const drivers = createRecorder<[(progress: BrowserDownloadProgress) => void]>()
-		const download = new BrowserDownload(
-			client,
-			'download-1',
-			'https://example.com/f',
-			'f.txt',
-			undefined,
-			drivers.handler,
-		)
+		const download = new BrowserDownload(client, {
+			id: 'download-1',
+			url: 'https://example.com/f',
+			name: 'f.txt',
+			drive: drivers.handler,
+		})
 
 		await download.abort()
 
@@ -135,14 +125,12 @@ describe('BrowserDownload', () => {
 	it('ignores every update delivered after the download settled', async () => {
 		const { client } = await createConnectedCDPClient()
 		const drivers = createRecorder<[(progress: BrowserDownloadProgress) => void]>()
-		const download = new BrowserDownload(
-			client,
-			'download-1',
-			'https://example.com/f',
-			'f.txt',
-			undefined,
-			drivers.handler,
-		)
+		const download = new BrowserDownload(client, {
+			id: 'download-1',
+			url: 'https://example.com/f',
+			name: 'f.txt',
+			drive: drivers.handler,
+		})
 		const progress = createRecorder<[received: number, total: number]>()
 		download.emitter.on('progress', progress.handler)
 

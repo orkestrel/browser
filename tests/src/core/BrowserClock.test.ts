@@ -8,7 +8,7 @@ describe('BrowserClock', () => {
 	it('reports a missing virtual time completion as TIMEOUT', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Emulation.setVirtualTimePolicy')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		try {
 			await page.clock.start()
 			await expect(page.clock.advance(1)).rejects.toMatchObject({
@@ -27,7 +27,7 @@ describe('BrowserClock', () => {
 				transport.event('Emulation.virtualTimeBudgetExpired', {}, 'session-1')
 			}
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await page.clock.start(1_000)
 		expect(page.clock.active).toBe(true)
@@ -52,7 +52,7 @@ describe('BrowserClock', () => {
 	it('treats a zero budget as an immediate pause without waiting for an event', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Emulation.setVirtualTimePolicy')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.clock.start(1_000)
 
 		await expect(page.clock.advance(0)).resolves.toBeUndefined()
@@ -62,7 +62,7 @@ describe('BrowserClock', () => {
 
 	it('rejects invalid lifecycle and budget boundaries before protocol traffic', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.clock.advance(1)).rejects.toSatisfy(isBrowserError)
 		await expect(page.clock.start(-1)).rejects.toSatisfy(isBrowserError)
@@ -78,7 +78,7 @@ describe('BrowserClock', () => {
 			}
 			transport.reply(message.id, {})
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.clock.start(1_000)
 
 		await expect(page.clock.advance(10)).rejects.toThrow('budget failed')
@@ -92,7 +92,7 @@ describe('BrowserClock', () => {
 	it('rejects overlapping policy changes while an advance budget is active', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Emulation.setVirtualTimePolicy')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.clock.start(1_000)
 
 		const active = page.clock.advance(10)

@@ -124,7 +124,9 @@ describe('BrowserMouse', () => {
 			if (message.params?.['type'] === 'mouseReleased') transport.fail(message.id, 'release failed')
 			else transport.reply(message.id, {})
 		})
-		const mouse = new BrowserMouse(new BrowserPage(client, 'target-1', 'session-1'))
+		const mouse = new BrowserMouse(
+			new BrowserPage(client, { target: 'target-1', session: 'session-1' }),
+		)
 
 		await mouse.down('left')
 		await expect(mouse.up('left')).rejects.toThrow('release failed')

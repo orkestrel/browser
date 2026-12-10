@@ -25,6 +25,7 @@ export class InMemoryBrowserRunStore implements BrowserRunStoreInterface {
 	readonly #slots = new Map<string, Set<string>>()
 	readonly #opened = new WeakMap<BrowserRunSlot, string>()
 
+	/** Mints a run id for the journey and opens a slot for it. */
 	async create(name: string, options?: BrowserStoreOptions): Promise<BrowserRunSlot> {
 		options?.signal?.throwIfAborted()
 		validateBrowserJourneyName(name)
@@ -40,6 +41,7 @@ export class InMemoryBrowserRunStore implements BrowserRunStoreInterface {
 		}
 	}
 
+	/** Returns the run stored under the journey name and id, or `undefined` when none is stored. */
 	async get(
 		name: string,
 		id: string,
@@ -50,6 +52,7 @@ export class InMemoryBrowserRunStore implements BrowserRunStoreInterface {
 		return structuredClone(this.#runs.get(name)?.get(id))
 	}
 
+	/** Writes the run under the journey name and the run id it carries. */
 	async set(run: BrowserRun, options?: BrowserStoreOptions): Promise<void> {
 		options?.signal?.throwIfAborted()
 		validateBrowserRun(run)
@@ -60,6 +63,7 @@ export class InMemoryBrowserRunStore implements BrowserRunStoreInterface {
 		this.#runs.set(run.journey.name, runs)
 	}
 
+	/** Writes capture bytes under the name into the run directory `create` created for the slot. */
 	async capture(
 		slot: BrowserRunSlot,
 		_name: string,
@@ -74,6 +78,7 @@ export class InMemoryBrowserRunStore implements BrowserRunStoreInterface {
 		return undefined
 	}
 
+	/** Removes the run stored under the journey name and id; a missing run is a no-op. */
 	async delete(name: string, id: string, options?: BrowserStoreOptions): Promise<void> {
 		options?.signal?.throwIfAborted()
 		validateBrowserJourneyName(name)
@@ -81,6 +86,7 @@ export class InMemoryBrowserRunStore implements BrowserRunStoreInterface {
 		this.#slots.get(name)?.delete(id)
 	}
 
+	/** Removes every run and created slot of a journey and returns their count. */
 	async clear(name: string, options?: BrowserStoreOptions): Promise<number> {
 		options?.signal?.throwIfAborted()
 		validateBrowserJourneyName(name)
@@ -90,6 +96,7 @@ export class InMemoryBrowserRunStore implements BrowserRunStoreInterface {
 		return count
 	}
 
+	/** Returns one page of the journey's runs, with the entries it could not read in `faults`. */
 	async list(
 		name: string,
 		options?: BrowserStorePageOptions,

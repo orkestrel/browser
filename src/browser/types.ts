@@ -1,7 +1,11 @@
 import type {
+	BrowserCallOptions,
+	BrowserContentInterface,
 	BrowserElementInterface,
 	BrowserElementManagerInterface,
+	BrowserEpochFunction,
 	BrowserViewInterface,
+	BrowserWaitOptions,
 	BrowserOutlineNode,
 	CDPTransportEventMap,
 } from '@src/core'
@@ -35,12 +39,57 @@ export interface BrowserDOMOutlineInterface {
 /** Reads the next ancestor, ending at the platform's null boundary. */
 export type BrowserAncestorReader<T> = (node: T) => T | null
 
+/**
+ * Supplies the start node and the reader an ancestor walk follows.
+ *
+ * @remarks
+ * - `node` — the first node the walk yields; `null` yields nothing
+ * - `parent` — reads each node's next ancestor
+ */
+export interface BrowserAncestorsInput<T> {
+	readonly node: T | null
+	readonly parent: BrowserAncestorReader<T>
+}
+
+/**
+ * Traverses ancestors lazily while retaining the previously yielded node.
+ *
+ * @remarks
+ * - `previous` — the node yielded before the current one; the start node until the walk moves
+ */
+export interface BrowserAncestorsInterface<T> extends IteratorObject<T, undefined> {
+	readonly previous: T | null
+	/** Yields the next ancestor, starting with the input node, then each parent until `null`. */
+	next(): IteratorResult<T, undefined>
+}
+
 /** Pairs the current live and inert nodes during sibling traversal. */
 export interface BrowserCaptureSibling {
 	readonly child: Node
 	readonly mirror: Node
 	readonly element: Element | null
 	readonly counterpart: Element | null
+}
+
+/**
+ * Supplies the live element and its inert copy a sibling walk pairs.
+ *
+ * @remarks
+ * - `live` — the element in the live document whose children the walk reads, last first
+ * - `twin` — the element in the inert copy whose children pair with them
+ */
+export interface BrowserCaptureSiblingsInput {
+	readonly live: Element
+	readonly twin: Element
+}
+
+/** Traverses paired live and inert siblings while preserving pointers across pruning. */
+export interface BrowserCaptureSiblingsInterface extends IteratorObject<
+	BrowserCaptureSibling,
+	undefined
+> {
+	/** Yields the next live and inert sibling pair, last first, from the pointers saved before a prune. */
+	next(): IteratorResult<BrowserCaptureSibling, undefined>
 }
 
 /** Retains the sibling pointers read before a capture prunes its copy. */
@@ -98,9 +147,56 @@ export interface BrowserNameContext {
  */
 export interface BrowserDOMElementInterface extends BrowserElementInterface {}
 
+/**
+ * Supplies one referenced DOM element and the view boundaries it acts through.
+ *
+ * @remarks
+ * - `reference` — the element's stable reference
+ * - `description` — reads the element's current role and accessible name
+ * - `node` — holds the element weakly, so a removed element can be collected
+ * - `current` — reports whether the reference still names the element in its document
+ * - `navigation` — reads the view's navigation epoch at the moment of the call
+ */
+export interface BrowserDOMElementInput {
+	readonly reference: string
+	readonly description: () => Pick<BrowserElementInterface, 'role' | 'name'>
+	readonly node: WeakRef<Element>
+	readonly current: () => boolean
+	readonly navigation: BrowserEpochFunction
+}
+
+/**
+ * Supplies the document, navigation epoch, and lifetime of a DOM view's element manager.
+ *
+ * @remarks
+ * - `document` — reads the document the view drives
+ * - `navigation` — reads the view's navigation epoch at the moment of the call
+ * - `signal` — aborts when the view releases its elements
+ */
+export interface BrowserDOMElementManagerInput {
+	readonly document: () => Document
+	readonly navigation: BrowserEpochFunction
+	readonly signal: AbortSignal
+}
+
 /** Provides the document operations of a view that drives a DOM document in its own realm. */
-export interface BrowserDOMViewInterface extends BrowserViewInterface {
+export interface BrowserDOMViewInterface extends Omit<
+	BrowserViewInterface<BrowserDOMElementInterface>,
+	'screenshot'
+> {
 	readonly elements: BrowserElementManagerInterface<BrowserDOMElementInterface>
+	/** Resolves the document title. */
+	title(options?: BrowserCallOptions): Promise<string>
+	/**
+	 * Captures the document URL, title, and rendered markup as a reading whose `stale` flag tracks
+	 * later navigations; {@link BrowserContentInput} defines the rendered markup.
+	 */
+	read(options?: BrowserCallOptions): Promise<BrowserContentInterface>
+	/**
+	 * Resolves when the main document body’s `innerText` contains `text`, or lacks it with `absent`; rejects with a `BrowserError` coded
+	 * `TIMEOUT` at the deadline, and with `signal.reason` on abort.
+	 */
+	wait(text: string, options?: BrowserWaitOptions): Promise<void>
 	/** Releases the navigation listeners and every element reference. */
 	destroy(): void
 }
@@ -160,4 +256,12 @@ export interface SocketCDPTransportOptions {
 	readonly error?: EmitterErrorHandler
 	readonly url: string
 	readonly timeout?: number
+}
+
+/** Observes whether one form submission dispatches its submit event. */
+export interface BrowserDOMSubmissionInterface extends EventListenerObject {
+	/** Reports whether the submit event fired. */
+	readonly submitted: boolean
+	/** Records that the submit event fired; implements the DOM `EventListenerObject` method name. */
+	handleEvent(event: Event): void
 }

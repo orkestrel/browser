@@ -36,6 +36,7 @@ import type {
 	BrowserViewInterface,
 } from './types.js'
 import type { EmitterInterface } from '@orkestrel/emitter'
+import type { OptionFault } from '@orkestrel/contract'
 import type {
 	ToolCall,
 	ToolContext,
@@ -44,20 +45,30 @@ import type {
 	ToolResult,
 } from '@orkestrel/tool'
 import {
+	arrayOf,
 	cloneJSONRecord,
+	defaultOption,
 	isArray,
 	isBoolean,
 	isError,
 	isFiniteNumber,
+	isFunction,
 	isInteger,
+	isNumber,
+	isObject,
 	isRecord,
 	isString,
+	lazyOption,
+	optionFaultToError,
+	optionalOption,
+	pickDefined,
+	resolveOptions,
 	settle,
 } from '@orkestrel/contract'
 import { Emitter } from '@orkestrel/emitter'
 import { BrowserHold } from './BrowserHold.js'
 import { BrowserJourneyToolset } from './BrowserJourneyToolset.js'
-import { isBrowserPage } from './validators.js'
+import { isBrowserPage, isBrowserToolManager } from './validators.js'
 import { createTool, createToolManager } from '@orkestrel/tool'
 import {
 	BROWSER_JOURNEY_TOOL_NAMES,
@@ -280,13 +291,26 @@ export class BrowserToolset implements BrowserToolsetInterface {
 
 	constructor(view: BrowserViewInterface, options?: BrowserToolsetOptions) {
 		const page = isBrowserPage(view) ? view : undefined
-		const limit = options?.limit ?? BROWSER_TOOL_LIMIT
-		if (!isInteger(limit) || limit < 1) {
-			throw new BrowserError('ARGUMENT', 'Browser toolset limit must be a positive integer', {
-				subject: 'toolset',
-				limit,
-			})
-		}
+		const resolved = resolveOptions(
+			options,
+			{
+				notes: optionalOption(isFunction),
+				on: optionalOption(isObject),
+				error: optionalOption(isFunction),
+				tools: lazyOption(isBrowserToolManager, createToolManager),
+				source: optionalOption(isObject),
+				context: optionalOption(isObject),
+				limit: defaultOption(isInteger, BROWSER_TOOL_LIMIT),
+				schemes: defaultOption(arrayOf(isString), BROWSER_SCHEMES),
+				journeys: optionalOption(isObject),
+			},
+			{
+				door: 'BrowserToolset',
+				refuse: this.#refuseOption.bind(this),
+				check: this.#checkOptions.bind(this),
+			},
+		)
+		const limit = resolved.limit
 		if (options?.context !== undefined && page === undefined) {
 			throw new BrowserError('TOOLSET_CONTEXT', 'Browser toolset context requires a page')
 		}
@@ -294,16 +318,14 @@ export class BrowserToolset implements BrowserToolsetInterface {
 		this.#notices = options?.notes
 		this.#origin = page
 		this.#page = page
-		this.#tools = options?.tools ?? createToolManager()
+		this.#tools = resolved.tools
 		this.#manager = new Proxy(this.#tools, { get: this.#readManager.bind(this) })
 		this.#source = options?.source
 		this.#context = options?.context
 		this.#limit = Math.min(limit, BROWSER_TOOL_LIMIT)
-		this.#schemes = options?.schemes ?? BROWSER_SCHEMES
-		this.#emitter = new Emitter({
-			...(options?.on === undefined ? {} : { on: options.on }),
-			...(options?.error === undefined ? {} : { error: options.error }),
-		})
+		this.#schemes = resolved.schemes
+		// The resolver validated each hook's kind; the typed originals feed the emitter.
+		this.#emitter = new Emitter(pickDefined({ on: options?.on, error: options?.error }))
 		const read = this.#create('read', this.#read.bind(this), BROWSER_TOOL_CUT_FOOTER)
 		const click = this.#create('click', this.#click.bind(this), BROWSER_TOOL_CUT_FOOTER)
 		const type = this.#create('type', this.#type.bind(this), BROWSER_TOOL_CUT_FOOTER)
@@ -332,18 +354,32 @@ export class BrowserToolset implements BrowserToolsetInterface {
 		this.#journeys =
 			options?.journeys === undefined
 				? undefined
-				: new BrowserJourneyToolset(
-						this,
-						{
-							...options.journeys,
-							limit: options.journeys.limit ?? limit,
-						},
-						this.#consumeNotes.bind(this),
-					)
+				: new BrowserJourneyToolset(this, {
+						...options.journeys,
+						notes: this.#consumeNotes.bind(this),
+					})
 	}
 
 	get emitter(): EmitterInterface<BrowserToolsetEventMap> {
 		return this.#emitter
+	}
+
+	#refuseOption(fault: OptionFault): Error {
+		return fault.key === 'limit'
+			? new BrowserError('ARGUMENT', 'Browser toolset limit must be a positive integer', {
+					subject: 'toolset',
+					limit: isNumber(fault.received) ? fault.received : String(fault.received),
+				})
+			: optionFaultToError(fault, 'BrowserToolset')
+	}
+
+	#checkOptions(resolved: { readonly limit: number }): void {
+		if (resolved.limit < 1) {
+			throw new BrowserError('ARGUMENT', 'Browser toolset limit must be a positive integer', {
+				subject: 'toolset',
+				limit: resolved.limit,
+			})
+		}
 	}
 
 	get tools(): ToolManagerInterface {
@@ -520,7 +556,7 @@ export class BrowserToolset implements BrowserToolsetInterface {
 		signal.throwIfAborted()
 		this.#holdable()
 		const released = Promise.withResolvers<void>()
-		const hold = new BrowserHold(name, this.#releaseHold.bind(this, released))
+		const hold = new BrowserHold(name, { release: this.#releaseHold.bind(this, released) })
 		const earlier = [...this.#holds.keys()]
 		this.#holds.set(released, hold)
 		try {

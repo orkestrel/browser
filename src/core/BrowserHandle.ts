@@ -1,10 +1,28 @@
-import type { BrowserCallOptions, BrowserHandleInterface, CDPClientInterface } from './types.js'
+import type {
+	BrowserCallOptions,
+	BrowserHandleInterface,
+	BrowserHandleOptions,
+	CDPClientInterface,
+} from './types.js'
 import { BrowserError } from './errors.js'
 import { readEvaluationResult } from './helpers.js'
-import { isRecord, isString } from '@orkestrel/contract'
+import { isRecord, isString, requiredOption, resolveOptions } from '@orkestrel/contract'
 
 /**
  * Represents one retained remote object in a frame execution context.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * const handle = await page.handle('document.body')
+ * console.log(await handle.call('function() { return this.tagName }'))
+ * await handle.destroy()
+ * await browser.destroy()
+ * ```
  */
 export class BrowserHandle implements BrowserHandleInterface {
 	readonly #client: CDPClientInterface
@@ -12,10 +30,14 @@ export class BrowserHandle implements BrowserHandleInterface {
 	readonly #id: string
 	#destroyed = false
 
-	constructor(client: CDPClientInterface, session: string, id: string) {
+	constructor(client: CDPClientInterface, options: BrowserHandleOptions) {
+		const resolved = resolveOptions(options, {
+			session: requiredOption(isString),
+			id: requiredOption(isString),
+		})
 		this.#client = client
-		this.#session = session
-		this.#id = id
+		this.#session = resolved.session
+		this.#id = resolved.id
 	}
 
 	get id(): string {
@@ -64,7 +86,9 @@ export class BrowserHandle implements BrowserHandleInterface {
 		)
 		if (!isRecord(result) || !isRecord(result['result'])) return undefined
 		const id = result['result']['objectId']
-		return isString(id) ? new BrowserHandle(this.#client, this.#session, id) : undefined
+		return isString(id)
+			? new BrowserHandle(this.#client, { session: this.#session, id })
+			: undefined
 	}
 
 	async properties(options?: BrowserCallOptions): Promise<Readonly<Record<string, unknown>>> {

@@ -8,6 +8,9 @@ import type {
 	BrowserIsolateOptions,
 	BrowserPageInterface,
 	BrowserPageOptions,
+	BrowserStoreOptions,
+	BrowserStorePage,
+	BrowserStorePageOptions,
 	BrowserViewport,
 	BrowserToolsetInterface,
 	CDPTransportEventMap,
@@ -18,6 +21,22 @@ import type {
 /** Exposes whether a process remainder disappeared before its deadline. */
 export interface BrowserProcessDrainInterface {
 	readonly result: Promise<boolean | undefined>
+}
+
+/**
+ * Configures the reader of the CDP endpoint a launched browser announces on standard error.
+ *
+ * @remarks
+ * - `signal` — rejects the endpoint with `signal.reason` on abort
+ */
+export interface BrowserEndpointOptions {
+	readonly signal: AbortSignal
+}
+
+/** Reads the announced CDP endpoint while continuing to drain the browser's standard error. */
+export interface BrowserEndpointInterface {
+	/** Resolves to the CDP WebSocket debugger URL announced on standard error. */
+	readonly endpoint: Promise<string>
 }
 
 /** Pairs a pooled browser with its profile directory. */
@@ -378,6 +397,58 @@ export interface FileBrowserStoreOptions {
 	readonly limit?: number
 }
 
+/**
+ * Shares confined filesystem operations between the journey and run stores.
+ *
+ * @remarks
+ * Every path the store reads or writes lies inside its root. A link present during a component
+ * check is refused; a replacement between a check and its use by another filesystem writer is
+ * outside this boundary. Every operation rejects with `signal.reason` on abort, and every
+ * filesystem fault rejects as a coded `BrowserError` naming its path.
+ */
+export interface FileBrowserStoreInterface {
+	/** Resolves components against the root; throws `STORE_PATH` for a target outside it. */
+	resolve(...parts: readonly string[]): string
+	/**
+	 * Checks every existing component of `path`, the root included, and resolves `true` when the
+	 * target exists and `false` when a component is missing. Rejects with `STORE_PATH` for a
+	 * symbolic link or a component that is not a directory.
+	 */
+	check(path: string, options?: BrowserStoreOptions): Promise<boolean>
+	/** Creates the checked directories of `path` one component at a time. */
+	create(path: string, options?: BrowserStoreOptions): Promise<void>
+	/** Reads an existing file as UTF-8, or resolves `undefined` when it is absent. */
+	read(path: string, options?: BrowserStoreOptions): Promise<string | undefined>
+	/** Replaces a file atomically and removes its own temporary file on failure. */
+	write(path: string, value: string | Uint8Array, options?: BrowserStoreOptions): Promise<void>
+	/** Removes a checked file; a missing file is a no-op. */
+	remove(path: string, options?: BrowserStoreOptions): Promise<void>
+	/**
+	 * Holds the directory lock at `path` through `action` and releases only its own entry.
+	 * Reclaims a dead or empty lock within a bounded attempt count, and rejects with
+	 * `STORE_LOCKED` while a live or unknown holder keeps it.
+	 */
+	lock<T>(path: string, action: () => Promise<T>, options?: BrowserStoreOptions): Promise<T>
+	/**
+	 * Lists the entries `reader` reads under `path` in sorted name order, one bounded page at a
+	 * time, with the entries it could not read in `faults`.
+	 */
+	list<T>(
+		path: string,
+		reader: (name: string) => Promise<T | undefined>,
+		options?: BrowserStorePageOptions,
+	): Promise<BrowserStorePage<T>>
+	/**
+	 * Creates a run directory under `parent` exclusively, drawing another id from `candidate`
+	 * while one collides, and resolves the id with the absolute directory.
+	 */
+	allocate(
+		parent: string,
+		candidate: () => string,
+		options?: BrowserStoreOptions,
+	): Promise<{ readonly id: string; readonly path: string }>
+}
+
 // === Browser MCP server
 
 /**
@@ -452,4 +523,10 @@ export interface BrowserMCPServerInterface {
 	 * Stops admission, tears down every browser, its toolset, and its profile, then rechecks the folders it answers for.
 	 */
 	destroy(): Promise<void>
+}
+
+/** Configures polling of a process remainder without an exit event. */
+export interface BrowserProcessDrainOptions {
+	/** Maximum wait duration in milliseconds before settling. */
+	readonly timeout: number
 }

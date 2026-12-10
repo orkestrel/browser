@@ -12,7 +12,7 @@ import type {
 } from './types.js'
 import type { EmitterInterface } from '@orkestrel/emitter'
 import type { ToolAnnotations, ToolContext, ToolInterface } from '@orkestrel/tool'
-import { isArray, isRecord, isString } from '@orkestrel/contract'
+import { isArray, isRecord, isString, pickDefined } from '@orkestrel/contract'
 import { Emitter } from '@orkestrel/emitter'
 import { createTool } from '@orkestrel/tool'
 import { BrowserTransition } from './BrowserTransition.js'
@@ -40,10 +40,16 @@ import {
  * @remarks The page owns the live session-to-frame map; protocol subscriptions use stable session ids.
  * @example
  * ```ts
- * const registry = page.registry
- * if (await registry.start()) {
- *   const tools = await registry.adopt()
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * if (await page.registry.start()) {
+ *   const tools = await page.registry.adopt()
+ *   console.log(tools.map((tool) => tool.name))
  * }
+ * await browser.destroy()
  * ```
  */
 export class BrowserRegistry implements BrowserRegistryInterface {
@@ -94,21 +100,12 @@ export class BrowserRegistry implements BrowserRegistryInterface {
 	readonly #navigateHandler = this.#navigate.bind(this)
 	readonly #detachHandler = this.#invalidate.bind(this)
 
-	constructor(
-		page: BrowserPageInterface,
-		client: CDPClientInterface,
-		session: string,
-		frames: ReadonlyMap<string, string> = new Map(),
-		options?: BrowserRegistryOptions,
-	) {
+	constructor(page: BrowserPageInterface, options: BrowserRegistryOptions) {
 		this.#page = page
-		this.#client = client
-		this.#session = session
-		this.#frames = frames
-		this.#emitter = new Emitter({
-			...(options?.on === undefined ? {} : { on: options.on }),
-			...(options?.error === undefined ? {} : { error: options.error }),
-		})
+		this.#client = options.client
+		this.#session = options.session
+		this.#frames = options.frames ?? new Map()
+		this.#emitter = new Emitter(pickDefined({ on: options.on, error: options.error }))
 	}
 
 	get emitter(): EmitterInterface<BrowserRegistryEventMap> {

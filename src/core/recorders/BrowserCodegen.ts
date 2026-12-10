@@ -7,12 +7,12 @@ import type {
 	BrowserJourneyStepInput,
 	BrowserJourneyTarget,
 	BrowserRecorderEventMap,
-	BrowserRecorderOptions,
+	BrowserCodegenOptions,
 	CDPClientInterface,
 	CDPHandler,
 } from '../types.js'
 import type { EmitterInterface } from '@orkestrel/emitter'
-import { isArray, isInteger, isRecord, isString } from '@orkestrel/contract'
+import { isArray, isInteger, isRecord, isString, pickDefined } from '@orkestrel/contract'
 import { Emitter } from '@orkestrel/emitter'
 import { BrowserTransition } from '../BrowserTransition.js'
 import {
@@ -32,12 +32,26 @@ import { parseCodegenActionPayload } from '../parsers.js'
 
 /**
  * Records semantic page gestures as journey steps.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * await page.recorder.start()
+ * await (await page.elements.find({ css: 'a' }))[0]?.click()
+ * const steps = await page.recorder.stop()
+ * console.log(steps.length)
+ * await browser.destroy()
+ * ```
  */
 export class BrowserCodegen implements BrowserRecorderInterface {
-	readonly #assertion: (() => void) | undefined
+	readonly #assertion: BrowserCodegenOptions['assert']
 	readonly #client: CDPClientInterface
 	readonly #session: string
-	readonly #frames: (() => readonly string[]) | undefined
+	readonly #frames: BrowserCodegenOptions['frames']
 	readonly #emitter: Emitter<BrowserRecorderEventMap>
 	readonly #starting = new BrowserTransition()
 	readonly #stopping = new BrowserTransition<readonly BrowserJourneyStep[]>()
@@ -59,23 +73,13 @@ export class BrowserCodegen implements BrowserRecorderInterface {
 	#epoch = 0
 	#frame: string | undefined
 
-	constructor(
-		client: CDPClientInterface,
-		session: string,
-		options?: BrowserRecorderOptions,
-		frames?: () => readonly string[],
-		drive?: (attach: (session: string) => Promise<void>) => void,
-		assert?: () => void,
-	) {
-		this.#assertion = assert
+	constructor(client: CDPClientInterface, options: BrowserCodegenOptions) {
+		this.#assertion = options.assert
 		this.#client = client
-		this.#session = session
-		this.#frames = frames
-		drive?.(this.#attach.bind(this))
-		this.#emitter = new Emitter({
-			...(options?.on === undefined ? {} : { on: options.on }),
-			...(options?.error === undefined ? {} : { error: options.error }),
-		})
+		this.#session = options.session
+		this.#frames = options.frames
+		options.drive?.(this.#attach.bind(this))
+		this.#emitter = new Emitter(pickDefined({ on: options.on, error: options.error }))
 	}
 	get emitter(): EmitterInterface<BrowserRecorderEventMap> {
 		return this.#emitter
@@ -84,6 +88,7 @@ export class BrowserCodegen implements BrowserRecorderInterface {
 		return this.#active
 	}
 
+	/** Begins recording from the recorder's source. */
 	async start(): Promise<void> {
 		this.#assertion?.()
 		if (this.#shutdown !== undefined || this.#emitter.destroyed)
@@ -114,6 +119,7 @@ export class BrowserCodegen implements BrowserRecorderInterface {
 			return
 		await this.#install(session)
 	}
+	/** Stops recording and returns the recorded steps. */
 	async stop(): Promise<readonly BrowserJourneyStep[]> {
 		await this.#starting.pending?.catch(() => undefined)
 		if (this.#stopping.pending !== undefined) return await this.#stopping.pending
@@ -129,12 +135,15 @@ export class BrowserCodegen implements BrowserRecorderInterface {
 			return steps
 		})
 	}
+	/** Returns the steps recorded so far. */
 	steps(): readonly BrowserJourneyStep[] {
 		return structuredClone(this.#steps)
 	}
+	/** Returns the recorded steps as a journey with its parameters derived. */
 	journey(options: BrowserJourneyInput): BrowserJourney {
 		return buildBrowserJourney(this.#steps, options)
 	}
+	/** Drops the recorded steps. */
 	clear(): void {
 		this.#epoch += 1
 		this.#steps = []
@@ -142,6 +151,7 @@ export class BrowserCodegen implements BrowserRecorderInterface {
 		this.#enter = undefined
 		this.#emitter.emit('clear')
 	}
+	/** Stops recording and releases the recorder's listeners. */
 	async destroy(): Promise<void> {
 		if (this.#shutdown !== undefined) return await this.#shutdown
 		this.#shutdown = this.#destroy()

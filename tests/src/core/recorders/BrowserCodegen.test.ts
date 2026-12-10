@@ -510,7 +510,7 @@ describe('BrowserCodegen', () => {
 		replyOk(transport, 'Page.getFrameTree', {
 			frameTree: { frame: { id: 'remote', url: 'https://remote.test/' } },
 		})
-		const page = new BrowserPage(client, 'main', 'session-1')
+		const page = new BrowserPage(client, { target: 'main', session: 'session-1' })
 		const recorder = page.recorder
 		await recorder.start()
 		transport.event(
@@ -562,7 +562,10 @@ describe('BrowserCodegen', () => {
 		const { transport, client, codegen: fixture } = await createStartedCodegen()
 		await fixture.destroy()
 		const frames = new BrowserFixtureValue(['existing-frame'])
-		const codegen = new BrowserCodegen(client, 'session-1', undefined, () => frames.value)
+		const codegen = new BrowserCodegen(client, {
+			session: 'session-1',
+			frames: () => frames.value,
+		})
 		await codegen.start()
 		expect(
 			transport.sent.filter(
@@ -648,7 +651,7 @@ describe('BrowserCodegen', () => {
 		})
 		replyOk(transport, 'Runtime.removeBinding')
 		replyOk(transport, 'Runtime.evaluate')
-		const codegen = new BrowserCodegen(client, 'session-1')
+		const codegen = new BrowserCodegen(client, { session: 'session-1' })
 		await expect(codegen.start()).rejects.toThrow('installation failed')
 		replyOk(transport, 'Page.enable')
 		replyOk(transport, 'Page.getFrameTree', {

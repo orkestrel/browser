@@ -1,7 +1,19 @@
 import type { CDPTransportEventMap, CDPTransportInterface } from '@src/core'
 import type { EmitterInterface } from '@orkestrel/emitter'
 import type { SocketCDPTransportOptions } from '../types.js'
-import { attempt, isString, isJSONValue } from '@orkestrel/contract'
+import {
+	attempt,
+	defaultOption,
+	isFiniteNumber,
+	isFunction,
+	isJSONValue,
+	isObject,
+	isString,
+	optionalOption,
+	pickDefined,
+	requiredOption,
+	resolveOptions,
+} from '@orkestrel/contract'
 import { Emitter } from '@orkestrel/emitter'
 import { BROWSER_DEFAULT_TIMEOUT_MS, BrowserTransition, BrowserError } from '@src/core'
 
@@ -34,18 +46,27 @@ export class SocketCDPTransport implements CDPTransportInterface {
 	#opening: PromiseWithResolvers<void> | undefined
 
 	constructor(options: SocketCDPTransportOptions) {
-		this.#emitter = new Emitter({
-			...(options.on !== undefined ? { on: options.on } : {}),
-			...(options.error !== undefined ? { error: options.error } : {}),
-		})
-		this.#url = options.url
-		this.#timeout = options.timeout ?? BROWSER_DEFAULT_TIMEOUT_MS
+		const resolved = resolveOptions(
+			options,
+			{
+				on: optionalOption(isObject),
+				error: optionalOption(isFunction),
+				url: requiredOption(isString),
+				timeout: defaultOption(isFiniteNumber, BROWSER_DEFAULT_TIMEOUT_MS),
+			},
+			{ door: 'SocketCDPTransport' },
+		)
+		// The resolver validated each hook's kind; the typed originals feed the emitter.
+		this.#emitter = new Emitter(pickDefined({ on: options.on, error: options.error }))
+		this.#url = resolved.url
+		this.#timeout = resolved.timeout
 	}
 
 	get emitter(): EmitterInterface<CDPTransportEventMap> {
 		return this.#emitter
 	}
 
+	/** Opens the underlying connection. */
 	async start(): Promise<void> {
 		const closing = this.#closing.pending
 		if (closing !== undefined) await closing
@@ -58,6 +79,7 @@ export class SocketCDPTransport implements CDPTransportInterface {
 		await this.#starting.execute(this.#start.bind(this))
 	}
 
+	/** Writes one raw text frame to the connection. */
 	async send(data: string): Promise<void> {
 		const socket = this.#socket
 		if (socket === undefined || socket.readyState !== WebSocket.OPEN) {
@@ -66,6 +88,7 @@ export class SocketCDPTransport implements CDPTransportInterface {
 		socket.send(data)
 	}
 
+	/** Closes the underlying connection and releases its resources. */
 	async close(): Promise<void> {
 		await this.#closing.execute(this.#close.bind(this))
 	}

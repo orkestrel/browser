@@ -3,6 +3,7 @@ import type {
 	BrowserCookieManagerInterface,
 	BrowserPagesFunction,
 	BrowserStorageManagerInterface,
+	BrowserStorageManagerOptions,
 	BrowserStorageOptions,
 	BrowserStorageOrigin,
 	BrowserStorageState,
@@ -20,14 +21,28 @@ import { attempt } from '@orkestrel/contract'
  * Imports, exports, and clears cookie and web-storage state for one browser context.
  *
  * @remarks The owner exposes this entity through `context.storage`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const context = await browser.isolate()
+ * await context.create({ url: 'https://example.com' })
+ * const state = await context.storage.snapshot()
+ * await context.storage.restore(state)
+ * console.log(state.origins.length)
+ * await browser.destroy()
+ * ```
  */
 export class BrowserStorageManager implements BrowserStorageManagerInterface {
 	readonly #cookies: BrowserCookieManagerInterface
 	readonly #pages: BrowserPagesFunction
 
-	constructor(cookies: BrowserCookieManagerInterface, pages: BrowserPagesFunction) {
+	constructor(cookies: BrowserCookieManagerInterface, options: BrowserStorageManagerOptions) {
 		this.#cookies = cookies
-		this.#pages = pages
+		this.#pages = options.pages
 	}
 
 	async snapshot(options?: BrowserStorageOptions): Promise<BrowserStorageState> {

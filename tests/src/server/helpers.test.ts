@@ -31,6 +31,10 @@ import {
 	readFirstLine,
 	removeBrowserProfile,
 	readBrowserEndpoint,
+	BrowserEndpoint,
+	translateBrowserStoreError,
+	refuseBrowserStoreOption,
+	validateBrowserStoreOptions,
 	fetchCDPTargets,
 	formatBrowserLockEntry,
 	parseBrowserLockEntry,
@@ -566,6 +570,73 @@ describe('server helpers', () => {
 			await expect(
 				readBrowserEndpoint(stream, AbortSignal.abort(new Error('early'))),
 			).rejects.toThrow('early')
+		})
+	})
+
+	describe('the browser endpoint', () => {
+		it('resolves the announced endpoint from its options signal', async () => {
+			const stream = new PassThrough()
+			const reader = new BrowserEndpoint(stream, { signal: new AbortController().signal })
+			stream.write('DevTools listening on ws://127.0.0.1:9222/devtools/browser/ID\n')
+			expect(await reader.endpoint).toBe('ws://127.0.0.1:9222/devtools/browser/ID')
+		})
+
+		it('rejects with the reason its options signal aborts with', async () => {
+			const stream = new PassThrough()
+			const controller = new AbortController()
+			const reader = new BrowserEndpoint(stream, { signal: controller.signal })
+			controller.abort(new Error('options signal'))
+			await expect(reader.endpoint).rejects.toThrow('options signal')
+		})
+	})
+
+	describe('translateBrowserStoreError', () => {
+		it('maps a permission fault to STORE_ACCESS naming the path', () => {
+			const cause = Object.assign(new Error('denied'), { code: 'EACCES' })
+			const error = translateBrowserStoreError('/store/a.json', cause)
+			expect(error.code).toBe('STORE_ACCESS')
+			expect(error.message).toBe('/store/a.json: denied')
+			expect(error.context).toEqual({ path: '/store/a.json' })
+		})
+
+		it('keeps the code of a coded browser error except JOURNEY_INVALID', () => {
+			expect(
+				translateBrowserStoreError('/store', new BrowserError('STORE_FORMAT', 'format')).code,
+			).toBe('STORE_FORMAT')
+			expect(
+				translateBrowserStoreError('/store', new BrowserError('JOURNEY_INVALID', 'invalid')).code,
+			).toBe('STORE_FILE')
+		})
+
+		it('maps any other cause to STORE_FILE with its text', () => {
+			expect(translateBrowserStoreError('/store', 'boom').message).toBe('/store: boom')
+			expect(translateBrowserStoreError('/store', new Error('read')).code).toBe('STORE_FILE')
+		})
+	})
+
+	describe('refuseBrowserStoreOption', () => {
+		it('names the listing cap for a limit fault and the root for a root fault', () => {
+			const limit = refuseBrowserStoreOption({ reason: 'invalid', path: ['limit'], key: 'limit' })
+			const root = refuseBrowserStoreOption({ reason: 'missing', path: ['root'], key: 'root' })
+			expect([limit.code, limit.message]).toEqual([
+				'ARGUMENT',
+				'The listing cap must be a positive integer',
+			])
+			expect([root.code, root.message]).toEqual([
+				'ARGUMENT',
+				'The store root must be a directory path',
+			])
+			expect(limit.context).toEqual({ subject: 'store' })
+		})
+	})
+
+	describe('validateBrowserStoreOptions', () => {
+		it('admits a positive cap and refuses zero and negative caps with ARGUMENT', () => {
+			expect(() => validateBrowserStoreOptions({ limit: 1 })).not.toThrow()
+			expect(() => validateBrowserStoreOptions({ limit: 0 })).toThrow(
+				expect.objectContaining({ code: 'ARGUMENT', context: { subject: 'store' } }),
+			)
+			expect(() => validateBrowserStoreOptions({ limit: -3 })).toThrow('listing cap')
 		})
 	})
 

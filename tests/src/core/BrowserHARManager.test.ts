@@ -29,7 +29,7 @@ describe('BrowserHARManager', () => {
 		transport.onSend('Network.enable', (message) => transport.fail(message.id, 'network failed'))
 		replyOk(transport, 'Fetch.disable')
 		replyOk(transport, 'Network.disable')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const baseline = page.network.emitter.count()
 
 		await expect(page.network.har.start()).rejects.toThrow('network failed')
@@ -46,7 +46,12 @@ describe('BrowserHARManager', () => {
 			body: 'hello',
 			base64Encoded: false,
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1', writer, undefined, 'frame-1')
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			writer,
+			frame: 'frame-1',
+		})
 		await page.network.har.start({ content: true, path: 'trace.har' })
 
 		transport.event(
@@ -109,7 +114,7 @@ describe('BrowserHARManager', () => {
 		replyOk(transport, 'Fetch.disable')
 		replyOk(transport, 'Fetch.fulfillRequest')
 		replyOk(transport, 'Fetch.failRequest')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		const har: BrowserHAR = {
 			log: {
 				version: '1.2',

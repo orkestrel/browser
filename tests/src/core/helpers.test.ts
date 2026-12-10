@@ -1534,7 +1534,7 @@ describe('write conditions and page lifecycle', () => {
 	})
 	it('refuses a released page and a disconnected frame before protocol work', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target', 'session')
+		const page = new BrowserPage(client, { target: 'target', session: 'session' })
 		expect(() => validateBrowserPageOpen(page, client)).not.toThrow()
 		expect(transport.sent).toEqual([])
 		replyOk(transport, 'Target.detachFromTarget')

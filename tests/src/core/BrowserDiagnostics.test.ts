@@ -28,7 +28,7 @@ describe('BrowserDiagnostics', () => {
 			)
 		})
 		replyOk(transport, 'IO.close')
-		const page = new BrowserPage(client, 'target-1', 'session-1', writer)
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1', writer })
 
 		await page.diagnostics.trace.start({
 			path: 'trace.json',
@@ -54,7 +54,7 @@ describe('BrowserDiagnostics', () => {
 
 	it('rejects invalid tracing transitions', async () => {
 		const { client } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.diagnostics.trace.stop()).rejects.toSatisfy(isBrowserError)
 	})
@@ -63,7 +63,7 @@ describe('BrowserDiagnostics', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Tracing.start')
 		transport.onSend('Tracing.end', (message) => transport.fail(message.id, 'trace end failed'))
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await page.diagnostics.trace.start()
 		await expect(page.diagnostics.trace.stop()).rejects.toThrow('trace end failed')
@@ -108,7 +108,7 @@ describe('BrowserDiagnostics', () => {
 				{ styleSheetId: 'style-1', startOffset: 5, endOffset: 9, used: false },
 			],
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await page.diagnostics.coverage.start()
 		const result = await page.diagnostics.coverage.stop()
@@ -131,7 +131,7 @@ describe('BrowserDiagnostics', () => {
 		replyOk(transport, 'DOM.enable')
 		transport.onSend('CSS.enable', (message) => transport.fail(message.id, 'css failed'))
 		replyOk(transport, 'DOM.disable')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.diagnostics.coverage.start({ javascript: false })).rejects.toThrow(
 			'css failed',
@@ -160,7 +160,7 @@ describe('BrowserDiagnostics', () => {
 			transport.fail(message.id, 'coverage failed')
 		})
 		replyOk(transport, 'CSS.stopRuleUsageTracking', { ruleUsage: [] })
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await page.diagnostics.coverage.start()
 		await expect(page.diagnostics.coverage.stop()).rejects.toThrow('coverage failed')
@@ -210,7 +210,7 @@ describe('BrowserDiagnostics', () => {
 				timeDeltas: [100],
 			},
 		})
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		expect(await page.diagnostics.performance.metrics()).toEqual([
 			{ name: 'TaskDuration', value: 1.25 },
@@ -243,7 +243,7 @@ describe('BrowserDiagnostics', () => {
 		transport.onSend('Performance.getMetrics', (message) =>
 			transport.fail(message.id, 'metrics failed'),
 		)
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.diagnostics.performance.metrics()).rejects.toThrow('metrics failed')
 
@@ -258,7 +258,7 @@ describe('BrowserDiagnostics', () => {
 		replyOk(transport, 'Profiler.enable')
 		replyOk(transport, 'Profiler.disable')
 		transport.onSend('Profiler.start', (message) => transport.fail(message.id, 'start failed'))
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.diagnostics.profiler.start()).rejects.toThrow('start failed')
 

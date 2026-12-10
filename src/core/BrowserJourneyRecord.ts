@@ -1,18 +1,47 @@
-import type { BrowserRecorderInterface } from './types.js'
+import type {
+	BrowserJourneyRecordInterface,
+	BrowserJourneyRecordOptions,
+	BrowserRecorderInterface,
+} from './types.js'
 
-/** Owns one journey recording from its reservation through save or teardown. */
-export class BrowserJourneyRecord {
-	readonly name: string
-	readonly #open: () => Promise<BrowserRecorderInterface>
-	readonly #signal: AbortSignal
+/**
+ * Owns one journey recording from its reservation through save or teardown.
+ *
+ * @example
+ * ```ts
+ * import { BrowserJourneyRecord } from '@orkestrel/browser'
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'https://example.com' })
+ * const lifetime = new AbortController()
+ * const record = new BrowserJourneyRecord('add-kettle', {
+ *   open: async () => page.recorder,
+ *   signal: lifetime.signal,
+ * })
+ * await record.start()
+ * console.log(record.name, record.closed, record.recorder === page.recorder)
+ * await record.destroy()
+ * await browser.destroy()
+ * ```
+ */
+export class BrowserJourneyRecord implements BrowserJourneyRecordInterface {
+	readonly #name: string
+	readonly #open: BrowserJourneyRecordOptions['open']
+	readonly #signal: BrowserJourneyRecordOptions['signal']
 	#recorder: BrowserRecorderInterface | undefined
 	#started = false
 	#closed = false
 
-	constructor(name: string, open: () => Promise<BrowserRecorderInterface>, signal: AbortSignal) {
-		this.name = name
-		this.#open = open
-		this.#signal = signal
+	constructor(name: string, options: BrowserJourneyRecordOptions) {
+		this.#name = name
+		this.#open = options.open
+		this.#signal = options.signal
+	}
+
+	get name(): string {
+		return this.#name
 	}
 
 	get closed(): boolean {

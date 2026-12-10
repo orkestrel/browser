@@ -3,6 +3,7 @@ import type {
 	BrowserHAR,
 	BrowserHAREntry,
 	BrowserHARManagerInterface,
+	BrowserHARManagerOptions,
 	BrowserHAROptions,
 	BrowserHARReplayOptions,
 	BrowserNetworkManagerInterface,
@@ -10,7 +11,6 @@ import type {
 	BrowserRequestFailure,
 	BrowserResponse,
 	BrowserRouteHandler,
-	BrowserWriterInterface,
 } from './types.js'
 import { BROWSER_HAR_CREATOR } from './constants.js'
 import { browserHARHeadersToRecord, buildBrowserHAREntry, validateBrowserHAR } from './helpers.js'
@@ -21,10 +21,24 @@ import { isJSONValue, settle } from '@orkestrel/contract'
  * Records and replays HTTP archives over one page network manager.
  *
  * @remarks The owner exposes this entity through `page.network.har`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'about:blank' })
+ * await page.network.har.start({ content: true })
+ * await page.navigate('https://example.com')
+ * const archive = await page.network.har.stop()
+ * console.log(archive.log.entries.length)
+ * await browser.destroy()
+ * ```
  */
 export class BrowserHARManager implements BrowserHARManagerInterface {
 	readonly #network: BrowserNetworkManagerInterface
-	readonly #writer: BrowserWriterInterface | undefined
+	readonly #writer: BrowserHARManagerOptions['writer']
 	readonly #pending: Map<
 		string,
 		{
@@ -46,9 +60,9 @@ export class BrowserHARManager implements BrowserHARManagerInterface {
 	readonly #finishHandler = this.#handleFinish.bind(this)
 	readonly #replayHandler: BrowserRouteHandler = this.#handleReplay.bind(this)
 
-	constructor(network: BrowserNetworkManagerInterface, writer?: BrowserWriterInterface) {
+	constructor(network: BrowserNetworkManagerInterface, options?: BrowserHARManagerOptions) {
 		this.#network = network
-		this.#writer = writer
+		this.#writer = options?.writer
 	}
 
 	get active(): boolean {

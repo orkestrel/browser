@@ -1,23 +1,37 @@
-import type { BrowserOutlineNode } from './types.js'
+import type {
+	BrowserOutlineAncestorsInput,
+	BrowserOutlineAncestorsInterface,
+	BrowserOutlineNode,
+} from './types.js'
 
-/** Traverses outline parents lazily through the supplied index. */
-export class BrowserOutlineAncestors extends Iterator<BrowserOutlineNode, undefined> {
-	readonly #indexed: ReadonlyMap<string, BrowserOutlineNode>
+/**
+ * Traverses outline parents lazily through the supplied index.
+ *
+ * @example
+ * ```ts
+ * import { BrowserOutlineAncestors } from '@orkestrel/browser'
+ *
+ * const ancestors = new BrowserOutlineAncestors({ node: undefined, index: new Map() })
+ * console.log(Array.from(ancestors).length)
+ * ```
+ */
+export class BrowserOutlineAncestors
+	extends Iterator<BrowserOutlineNode, undefined>
+	implements BrowserOutlineAncestorsInterface
+{
+	readonly #index: BrowserOutlineAncestorsInput['index']
 	#current: BrowserOutlineNode | undefined
 	#started = false
 
-	constructor(
-		node: BrowserOutlineNode | undefined,
-		indexed: ReadonlyMap<string, BrowserOutlineNode>,
-	) {
+	constructor(input: BrowserOutlineAncestorsInput) {
 		super()
-		this.#current = node
-		this.#indexed = indexed
+		this.#current = input.node
+		this.#index = input.index
 	}
 
 	next(): IteratorResult<BrowserOutlineNode, undefined> {
 		if (this.#started && this.#current !== undefined)
-			this.#current = this.#indexed.get(`${this.#current.session}:${this.#current.parent}`)
+			this.#current = this.#index.get(`${this.#current.session}:${this.#current.parent}`)
 		this.#started = true
 		return this.#current === undefined
 			? { done: true, value: undefined }

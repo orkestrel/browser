@@ -54,7 +54,7 @@ describe('BrowserCookieManager', () => {
 				},
 			],
 		})
-		const cookies = new BrowserCookieManager(client, 'context-1')
+		const cookies = new BrowserCookieManager(client, { context: 'context-1' })
 
 		const result = await cookies.cookies(['https://www.example.com/app/page'])
 
@@ -70,7 +70,7 @@ describe('BrowserCookieManager', () => {
 	it('maps cookie inputs to Storage.setCookies without inventing absent fields', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Storage.setCookies')
-		const cookies = new BrowserCookieManager(client, 'context-1')
+		const cookies = new BrowserCookieManager(client, { context: 'context-1' })
 
 		await cookies.set([
 			{
@@ -160,7 +160,7 @@ describe('BrowserCookieManager', () => {
 		})
 		replyOk(transport, 'Storage.clearCookies')
 		replyOk(transport, 'Storage.setCookies')
-		const cookies = new BrowserCookieManager(client, 'context-1')
+		const cookies = new BrowserCookieManager(client, { context: 'context-1' })
 		try {
 			await cookies.remove({ name: 'drop' })
 			expect(transport.sent.map((message) => message.method)).toEqual([
@@ -179,7 +179,7 @@ describe('BrowserCookieManager', () => {
 	it('clears all cookies directly when no filter is supplied', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Storage.clearCookies')
-		const cookies = new BrowserCookieManager(client, 'context-1')
+		const cookies = new BrowserCookieManager(client, { context: 'context-1' })
 
 		await cookies.clear()
 
@@ -191,7 +191,7 @@ describe('BrowserPermissionManager', () => {
 	it('applies each permission with origin and context isolation', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Browser.setPermission')
-		const permissions = new BrowserPermissionManager(client, 'context-1')
+		const permissions = new BrowserPermissionManager(client, { context: 'context-1' })
 
 		await permissions.grant(['geolocation', 'notifications'], 'https://example.com')
 		await permissions.deny(['camera'])
@@ -214,7 +214,7 @@ describe('BrowserPermissionManager', () => {
 	it('resets only its browser context', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Browser.resetPermissions')
-		const permissions = new BrowserPermissionManager(client, 'context-1')
+		const permissions = new BrowserPermissionManager(client, { context: 'context-1' })
 
 		await permissions.clear()
 

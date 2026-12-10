@@ -10,7 +10,7 @@ import {
 import { mkdir, readdir, readFile, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { validateBrowserRun } from '@src/core'
+import { validateBrowserRun, validateBrowserRunId } from '@src/core'
 import { BROWSER_JOURNEY_LOCK_ATTEMPTS, formatBrowserLockEntry } from '@src/server'
 import { FileBrowserStore } from '../../../../src/server/stores/FileBrowserStore.js'
 import { BROWSER_RUN_FIXTURE } from '../../../setup.js'
@@ -104,13 +104,13 @@ describe('FileBrowserStore', () => {
 			})
 			await expect(
 				files.lock(lock, async () => {
-					await files.write(files.resolvePath('journey.json'), 'committed')
+					await files.write(files.resolve('journey.json'), 'committed')
 					committed.value = true
 					return 'saved revision'
 				}),
 			).resolves.toBe('saved revision')
 			expect(reclaimed.value).toBe(true)
-			expect(await readFile(files.resolvePath('journey.json'), 'utf8')).toBe('committed')
+			expect(await readFile(files.resolve('journey.json'), 'utf8')).toBe('committed')
 			expect(await readdir(lock)).toEqual([foreign])
 		} finally {
 			hook.value?.disable()
@@ -215,7 +215,7 @@ describe('FileBrowserStore', () => {
 		const scratch = createScratch()
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
-			const lock = files.resolvePath('journey.lock')
+			const lock = files.resolve('journey.lock')
 			await mkdir(lock)
 			await writeFile(join(lock, 'invalid'), '')
 			await expect(files.lock(lock, async () => 'entered')).rejects.toMatchObject({
@@ -235,7 +235,7 @@ describe('FileBrowserStore', () => {
 		const scratch = createScratch()
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
-			const lock = files.resolvePath('journey.lock')
+			const lock = files.resolve('journey.lock')
 			const entry = formatBrowserLockEntry(
 				Number.MAX_SAFE_INTEGER,
 				'11111111-1111-4111-8111-111111111111',
@@ -254,7 +254,7 @@ describe('FileBrowserStore', () => {
 		const scratch = createScratch()
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
-			const lock = files.resolvePath('journey.lock')
+			const lock = files.resolve('journey.lock')
 			const blocked = new BrowserFixtureValue<string | undefined>(undefined)
 			const failure = await files
 				.lock(lock, async () => {
@@ -281,7 +281,7 @@ describe('FileBrowserStore', () => {
 		const scratch = createScratch()
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
-			const path = files.resolvePath('journey.lock')
+			const path = files.resolve('journey.lock')
 			await mkdir(path)
 			await expect(files.lock(path, async () => 'entered')).resolves.toBe('entered')
 			expect(await readdir(scratch.path)).toEqual([])
@@ -293,7 +293,7 @@ describe('FileBrowserStore', () => {
 		const scratch = createScratch()
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
-			const path = files.resolvePath('journey.lock')
+			const path = files.resolve('journey.lock')
 			const entry = formatBrowserLockEntry(process.pid, '11111111-1111-4111-8111-111111111111')
 			await mkdir(path)
 			await writeFile(join(path, entry), '')
@@ -309,7 +309,7 @@ describe('FileBrowserStore', () => {
 		const scratch = createScratch()
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
-			const path = files.resolvePath('journey.lock')
+			const path = files.resolve('journey.lock')
 			const replacement = formatBrowserLockEntry(
 				process.pid,
 				'22222222-2222-4222-8222-222222222222',
@@ -327,6 +327,19 @@ describe('FileBrowserStore', () => {
 			scratch.destroy()
 		}
 	})
+	it('creates each checked directory of a nested path and accepts an existing one', async () => {
+		const scratch = createScratch()
+		try {
+			const files = new FileBrowserStore({ root: scratch.path })
+			const nested = files.resolve('check-ready', 'runs', 'one')
+			await files.create(nested)
+			await files.create(nested)
+			expect(await files.check(nested)).toBe(true)
+			expect(existsSync(join(scratch.path, 'check-ready', 'runs', 'one'))).toBe(true)
+		} finally {
+			scratch.destroy()
+		}
+	})
 	it('refuses a zero listing cap with the argument code', () => {
 		const scratch = createScratch()
 		try {
@@ -338,22 +351,19 @@ describe('FileBrowserStore', () => {
 		}
 	})
 	it('shares the run id pattern between run validation and filesystem admission', () => {
-		const scratch = createScratch()
-		try {
-			const files = new FileBrowserStore({ root: scratch.path })
-			expect
-				.soft(() => validateBrowserRun(BROWSER_RUN_FIXTURE), 'run validator reads the id home')
-				.not.toThrow()
-			expect
-				.soft(() => files.validateId(BROWSER_RUN_FIXTURE.id), 'file store reads the id home')
-				.not.toThrow()
-			expect(() => validateBrowserRun({ ...BROWSER_RUN_FIXTURE, id: '../escape' })).toThrow(
-				'malformed fields',
+		expect
+			.soft(() => validateBrowserRun(BROWSER_RUN_FIXTURE), 'run validator reads the id home')
+			.not.toThrow()
+		expect
+			.soft(
+				() => validateBrowserRunId(BROWSER_RUN_FIXTURE.id),
+				'run id validator reads the id home',
 			)
-			expect(() => files.validateId('../escape')).toThrow('Refused run id')
-		} finally {
-			scratch.destroy()
-		}
+			.not.toThrow()
+		expect(() => validateBrowserRun({ ...BROWSER_RUN_FIXTURE, id: '../escape' })).toThrow(
+			'malformed fields',
+		)
+		expect(() => validateBrowserRunId('../escape')).toThrow('Refused run id')
 	})
 	it('refuses a missing root with STORE_PATH naming the root', () => {
 		const scratch = createScratch()
@@ -371,7 +381,7 @@ describe('FileBrowserStore', () => {
 		try {
 			const first = new FileBrowserStore({ root: scratch.path })
 			const second = new FileBrowserStore({ root: scratch.path })
-			const parent = first.resolvePath('check-ready', 'runs')
+			const parent = first.resolve('check-ready', 'runs')
 			const candidates = [
 				BROWSER_RUN_FIXTURE.id,
 				BROWSER_RUN_FIXTURE.id.replace(/-[a-f0-9]{4}$/, '-abcd'),
@@ -401,7 +411,7 @@ describe('FileBrowserStore', () => {
 		const scratch = createScratch()
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
-			const path = files.resolvePath('destination')
+			const path = files.resolve('destination')
 			await mkdir(path)
 			await writeFile(join(path, 'previous'), 'saved')
 			await expect(files.write(path, 'replacement')).rejects.toMatchObject({
@@ -417,13 +427,13 @@ describe('FileBrowserStore', () => {
 		const scratch = createScratch()
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
-			await writeFile(files.resolvePath('target'), 'saved')
+			await writeFile(files.resolve('target'), 'saved')
 			context.skip(
 				!supportsFileLinks(),
 				'supportsFileLinks cannot create and read a file symlink on this host',
 			)
-			createLink(files.resolvePath('.temporary.tmp'), files.resolvePath('target'))
-			await expect(files.check(files.resolvePath('.temporary.tmp'))).rejects.toMatchObject({
+			createLink(files.resolve('.temporary.tmp'), files.resolve('target'))
+			await expect(files.check(files.resolve('.temporary.tmp'))).rejects.toMatchObject({
 				code: 'STORE_PATH',
 			})
 		} finally {
@@ -434,14 +444,14 @@ describe('FileBrowserStore', () => {
 		const scratch = createScratch()
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
-			expect(() => files.resolvePath('..', 'escape')).toThrow('Refused path')
-			expect(() => files.validateId('../escape')).toThrow('Refused run id')
+			expect(() => files.resolve('..', 'escape')).toThrow('Refused path')
+			expect(() => validateBrowserRunId('../escape')).toThrow('Refused run id')
 			expect(() => new FileBrowserStore({ root: scratch.path, limit: NaN })).toThrow('listing cap')
 			await expect(
-				files.list(files.resolvePath(), async () => undefined, { offset: -1 }),
+				files.list(files.resolve(), async () => undefined, { offset: -1 }),
 			).rejects.toThrow('Paging')
 			await expect(
-				files.list(files.resolvePath(), async () => undefined, { limit: Infinity }),
+				files.list(files.resolve(), async () => undefined, { limit: Infinity }),
 			).rejects.toThrow('Paging')
 		} finally {
 			scratch.destroy()
@@ -457,10 +467,10 @@ describe('FileBrowserStore', () => {
 			)
 			createLink(join(scratch.path, 'alias'), join(scratch.path, 'root'))
 			const files = new FileBrowserStore({ root: join(scratch.path, 'alias') })
-			expect(files.resolvePath('entry')).toBe(join(scratch.path, 'root', 'entry'))
+			expect(files.resolve('entry')).toBe(join(scratch.path, 'root', 'entry'))
 			await rename(join(scratch.path, 'root'), join(scratch.path, 'moved'))
 			createLink(join(scratch.path, 'root'), join(scratch.path, 'moved'))
-			await expect(files.read(files.resolvePath('entry'))).rejects.toMatchObject({
+			await expect(files.read(files.resolve('entry'))).rejects.toMatchObject({
 				code: 'STORE_PATH',
 			})
 		} finally {
@@ -472,13 +482,13 @@ describe('FileBrowserStore', () => {
 		try {
 			const files = new FileBrowserStore({ root: scratch.path })
 			const controller = new AbortController()
-			const path = files.resolvePath('journey.lock')
+			const path = files.resolve('journey.lock')
 			await expect(
 				files.lock(
 					path,
 					async () => {
 						controller.abort(new Error('between steps'))
-						await files.write(files.resolvePath('journey.json'), '{}', {
+						await files.write(files.resolve('journey.json'), '{}', {
 							signal: controller.signal,
 						})
 					},

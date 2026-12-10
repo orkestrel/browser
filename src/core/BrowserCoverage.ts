@@ -17,6 +17,20 @@ import { settle } from '@orkestrel/contract'
  * Collects JavaScript precise coverage and CSS rule usage for one page target.
  *
  * @remarks The owner exposes this entity through `page.diagnostics.coverage`.
+ *
+ * @example
+ * ```ts
+ * import { createBrowser } from '@orkestrel/browser/server'
+ *
+ * const browser = createBrowser({ headless: true })
+ * await browser.connect()
+ * const page = await browser.create({ url: 'about:blank' })
+ * await page.diagnostics.coverage.start({ javascript: true, css: true })
+ * await page.navigate('https://example.com')
+ * const usage = await page.diagnostics.coverage.stop()
+ * console.log(usage.scripts.length, usage.styles.length)
+ * await browser.destroy()
+ * ```
  */
 export class BrowserCoverage implements BrowserCoverageInterface {
 	readonly #frame: BrowserFrameInterface

@@ -9,7 +9,7 @@ describe('BrowserScriptManager', () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Page.addScriptToEvaluateOnNewDocument', { identifier: 'script-1' })
 		replyOk(transport, 'Runtime.evaluate', { result: { value: undefined } })
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		expect(await page.scripts.add('globalThis.flag = 1')).toBe('script-1')
 
@@ -22,7 +22,7 @@ describe('BrowserScriptManager', () => {
 		replyOk(transport, 'Page.addScriptToEvaluateOnNewDocument', { identifier: 'script-1' })
 		transport.onSend('Runtime.evaluate', (message) => transport.fail(message.id, 'install failed'))
 		replyOk(transport, 'Page.removeScriptToEvaluateOnNewDocument')
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.scripts.add('throw new Error("failed")')).rejects.toThrow('install failed')
 
@@ -38,7 +38,7 @@ describe('BrowserScriptManager', () => {
 		replyOk(transport, 'Runtime.addBinding')
 		replyOk(transport, 'Page.addScriptToEvaluateOnNewDocument', { identifier: 'binding-1' })
 		replyOk(transport, 'Runtime.evaluate', { result: { value: undefined } })
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.scripts.expose('sum', (...args) => {
 			const values = args.filter((value) => typeof value === 'number')
 			return values.reduce((total, value) => total + value, 0)
@@ -67,7 +67,7 @@ describe('BrowserScriptManager', () => {
 
 	it('rejects invalid names before registering a runtime binding', async () => {
 		const { client, transport } = await createConnectedCDPClient()
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.scripts.expose('not-valid!', () => undefined)).rejects.toSatisfy(
 			isBrowserError,
@@ -82,7 +82,7 @@ describe('BrowserScriptManager', () => {
 		replyOk(transport, 'Page.addScriptToEvaluateOnNewDocument', { identifier: 'binding-1' })
 		replyOk(transport, 'Page.removeScriptToEvaluateOnNewDocument')
 		replyOk(transport, 'Runtime.evaluate', { result: { value: undefined } })
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 		await page.scripts.expose('bridge', () => true)
 
 		await page.scripts.revoke('bridge')
@@ -112,7 +112,7 @@ describe('BrowserScriptManager', () => {
 		replyOk(transport, 'Page.addScriptToEvaluateOnNewDocument', { identifier: 'binding-1' })
 		replyOk(transport, 'Page.removeScriptToEvaluateOnNewDocument')
 		transport.onSend('Runtime.evaluate', (message) => transport.fail(message.id, 'facade failed'))
-		const page = new BrowserPage(client, 'target-1', 'session-1')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
 
 		await expect(page.scripts.expose('bridge', () => true)).rejects.toThrow('facade failed')
 

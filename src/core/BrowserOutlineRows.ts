@@ -1,5 +1,6 @@
 import type {
 	BrowserOutlineRowsInput,
+	BrowserOutlineRowsInterface,
 	BrowserOutlineNode,
 	BrowserLine,
 	BrowserLineSpan,
@@ -15,8 +16,21 @@ import {
 	wrapBrowserLine,
 } from './helpers.js'
 
-/** Projects outline nodes into wrapped lines while retaining listing totals and focus. */
-export class BrowserOutlineRows extends Iterator<BrowserLine, undefined> {
+/**
+ * Projects outline nodes into wrapped lines while retaining listing totals and focus.
+ *
+ * @example
+ * ```ts
+ * import { BrowserOutlineRows } from '@orkestrel/browser'
+ *
+ * const rows = new BrowserOutlineRows({ nodes: [], url: 'https://example.com/', limit: 10, secrets: [] })
+ * console.log(Array.from(rows).length, rows.listed, rows.found, rows.focus)
+ * ```
+ */
+export class BrowserOutlineRows
+	extends Iterator<BrowserLine, undefined>
+	implements BrowserOutlineRowsInterface
+{
 	readonly #input: BrowserOutlineRowsInput
 	readonly #nodes: ArrayIterator<[number, BrowserOutlineNode]>
 	readonly #indexed = new Map<string, BrowserOutlineNode>()
@@ -163,11 +177,13 @@ export class BrowserOutlineRows extends Iterator<BrowserLine, undefined> {
 				]
 		} else if (node.role === 'StaticText') {
 			const visited = new Set<string>()
-			const owner = new BrowserOutlineAncestors(parent, indexed).find((candidate) => {
-				if (candidate.reference !== undefined || visited.has(candidate.id)) return true
-				visited.add(candidate.id)
-				return false
-			})
+			const owner = new BrowserOutlineAncestors({ node: parent, index: indexed }).find(
+				(candidate) => {
+					if (candidate.reference !== undefined || visited.has(candidate.id)) return true
+					visited.add(candidate.id)
+					return false
+				},
+			)
 			if (
 				name !== '' &&
 				!(owner !== undefined && normalizeBrowserName(owner.name ?? '') !== '') &&
