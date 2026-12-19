@@ -28,6 +28,9 @@ import {
 	WEBMCP_GAPS,
 	WEBMCP_WPT_LISTING_PATH,
 	WEBMCP_WPT_ENTRIES,
+	TLA_CASES,
+	TLA_FIXTURES_DIRECTORY,
+	WORKSPACE_ROOT,
 } from './setupServer.js'
 import { parseBrowserTool } from '@src/core'
 import { BrowserFixtureValue } from './setup.js'
@@ -1900,5 +1903,16 @@ describe('setupServer lock, proxy, cdp, pipe, child, and matrix helpers', () => 
 			await context.cleanup()
 		}
 		expect(await collectBrowserCases()).toHaveLength(64)
+	})
+
+	it('exports tracked TLA-ts fixture metadata rooted in the browser workspace', () => {
+		expect(existsSync(WORKSPACE_ROOT)).toBe(true)
+		expect(existsSync(TLA_FIXTURES_DIRECTORY)).toBe(true)
+		expect(TLA_CASES.map((entry) => entry.name)).toEqual([
+			'downloadProgressReentry',
+			'networkStartDestroy',
+			'cdpSendSyncThrow',
+			'browserTransportDeferAndSync',
+		])
 	})
 })

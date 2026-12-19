@@ -13,6 +13,7 @@ import type {
 	StateScenario,
 	StateTransition,
 	TeardownInterface,
+	TLACase,
 } from '@orkestrel/test'
 import type { MCPTransportInterface } from '@orkestrel/mcp'
 import type {
@@ -4881,3 +4882,131 @@ export async function collectFixtureModuleGraph(roots: readonly string[]): Promi
 	}
 	return { visited, bare, unserved }
 }
+
+/** Points to the browser repository root directory. */
+export const WORKSPACE_ROOT = FIXTURE_WORKSPACE
+
+/** Points to the directory holding tracked browser TLA-ts specifications. */
+export const TLA_FIXTURES_DIRECTORY = join(WORKSPACE_ROOT, 'tests', 'fixtures', 'tla')
+
+/** Lists every tracked browser TLA-ts specification, its invariants, and its planted controls. */
+export const TLA_CASES: readonly TLACase[] = Object.freeze([
+	Object.freeze({
+		name: 'downloadProgressReentry',
+		subjects: Object.freeze(['src/core/BrowserDownload.ts', 'src/core/BrowserPage.ts']),
+		deadlock: false,
+		invariants: Object.freeze([
+			'noAbortAfterComplete',
+			'reusedGuidPreserved',
+			'completedSecondClearsSlot',
+		]),
+		states: 512,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'noAbortAfterComplete',
+				from: "\tif (state.phase !== 'emittingProgress') return\n\tif (state.firstStatus !== 'pending') return\n\tstate.firstStatus = 'aborted'",
+				to: "\tif (state.phase !== 'emittingProgress') return\n\tstate.firstStatus = 'aborted'",
+			}),
+			Object.freeze({
+				target: 'reusedGuidPreserved',
+				from: "\tif (state.phase !== 'emittingProgress') return\n\tstate.phase = 'done'",
+				to: "\tif (state.phase !== 'emittingProgress') return\n\tstate.slot = 'empty'\n\tstate.phase = 'done'",
+			}),
+			Object.freeze({
+				target: 'completedSecondClearsSlot',
+				from: "\tif (state.slot !== 'second') return\n\tstate.slot = 'empty'\n\tstate.secondStatus = 'complete'",
+				to: "\tif (state.slot !== 'second') return\n\tstate.secondStatus = 'complete'",
+			}),
+		]),
+	}),
+	Object.freeze({
+		name: 'networkStartDestroy',
+		subjects: Object.freeze(['src/core/BrowserNetworkManager.ts']),
+		deadlock: false,
+		invariants: Object.freeze([
+			'neverStartedWhenDestroyed',
+			'noNetworkLeakWhenRolledBack',
+			'noFetchLeakWhenRolledBack',
+			'noSubscribeLeakWhenRolledBack',
+		]),
+		states: 512,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'neverStartedWhenDestroyed',
+				from: "\tstate.fetchEnabled = true\n\tif (state.destroyed) {\n\t\tstate.fetchEnabled = false\n\t\tstate.networkEnabled = false\n\t\tstate.subscribed = false\n\t\tstate.startPhase = 'rolledBack'\n\t\treturn\n\t}\n\tstate.startPhase = 'started'",
+				to: "\tstate.fetchEnabled = true\n\tstate.startPhase = 'started'",
+			}),
+			Object.freeze({
+				target: 'noNetworkLeakWhenRolledBack',
+				from: "\tstate.networkEnabled = true\n\tif (state.destroyed) {\n\t\tstate.fetchEnabled = false\n\t\tstate.networkEnabled = false\n\t\tstate.subscribed = false\n\t\tstate.startPhase = 'rolledBack'\n\t\treturn\n\t}",
+				to: "\tstate.networkEnabled = true\n\tif (state.destroyed) {\n\t\tstate.fetchEnabled = false\n\t\tstate.subscribed = false\n\t\tstate.startPhase = 'rolledBack'\n\t\treturn\n\t}",
+			}),
+			Object.freeze({
+				target: 'noFetchLeakWhenRolledBack',
+				from: "\tstate.fetchEnabled = true\n\tif (state.destroyed) {\n\t\tstate.fetchEnabled = false\n\t\tstate.networkEnabled = false\n\t\tstate.subscribed = false\n\t\tstate.startPhase = 'rolledBack'\n\t\treturn\n\t}",
+				to: "\tstate.fetchEnabled = true\n\tif (state.destroyed) {\n\t\tstate.networkEnabled = false\n\t\tstate.subscribed = false\n\t\tstate.startPhase = 'rolledBack'\n\t\treturn\n\t}",
+			}),
+			Object.freeze({
+				target: 'noSubscribeLeakWhenRolledBack',
+				from: "\tstate.subscribed = true\n\tif (state.destroyed) {\n\t\tstate.subscribed = false\n\t\tstate.startPhase = 'rolledBack'\n\t\treturn\n\t}",
+				to: "\tstate.subscribed = true\n\tif (state.destroyed) {\n\t\tstate.startPhase = 'rolledBack'\n\t\treturn\n\t}",
+			}),
+		]),
+	}),
+	Object.freeze({
+		name: 'cdpSendSyncThrow',
+		subjects: Object.freeze(['src/core/CDPClient.ts']),
+		deadlock: false,
+		invariants: Object.freeze([
+			'noPendingWhenSettled',
+			'noTimerWhenSettled',
+			'noAbortListenerWhenSettled',
+		]),
+		states: 512,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'noPendingWhenSettled',
+				from: "\tif (state.phase !== 'sending') return\n\tstate.pendingRegistered = false\n\tstate.timerArmed = false\n\tstate.abortListenerAttached = false\n\tstate.phase = 'rejected'",
+				to: "\tif (state.phase !== 'sending') return\n\tstate.timerArmed = false\n\tstate.abortListenerAttached = false\n\tstate.phase = 'rejected'",
+			}),
+			Object.freeze({
+				target: 'noTimerWhenSettled',
+				from: "export function transportAsyncReject(): void {\n\tif (state.phase !== 'pending') return\n\tstate.pendingRegistered = false\n\tstate.timerArmed = false\n\tstate.abortListenerAttached = false\n\tstate.phase = 'rejected'",
+				to: "export function transportAsyncReject(): void {\n\tif (state.phase !== 'pending') return\n\tstate.pendingRegistered = false\n\tstate.abortListenerAttached = false\n\tstate.phase = 'rejected'",
+			}),
+			Object.freeze({
+				target: 'noAbortListenerWhenSettled',
+				from: "\tif (state.phase !== 'pending') return\n\tstate.pendingRegistered = false\n\tstate.timerArmed = false\n\tstate.abortListenerAttached = false\n\tstate.phase = 'resolved'",
+				to: "\tif (state.phase !== 'pending') return\n\tstate.pendingRegistered = false\n\tstate.timerArmed = false\n\tstate.phase = 'resolved'",
+			}),
+		]),
+	}),
+	Object.freeze({
+		name: 'browserTransportDeferAndSync',
+		subjects: Object.freeze(['src/server/Browser.ts']),
+		deadlock: false,
+		invariants: Object.freeze([
+			'noTimerArmedWhenDestroyed',
+			'noStaleDisconnectAfterReconnect',
+			'noEmitAfterDestroy',
+		]),
+		states: 512,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'noTimerArmedWhenDestroyed',
+				from: "\tstate.status = 'destroyed'\n\tif (state.syncInFlight) state.destroyedDuringSync = true\n\tstate.lossTimerArmed = false",
+				to: "\tstate.status = 'destroyed'\n\tif (state.syncInFlight) state.destroyedDuringSync = true",
+			}),
+			Object.freeze({
+				target: 'noStaleDisconnectAfterReconnect',
+				from: "\tif (state.status !== 'connected') return\n\tstate.lossTimerArmed = false\n\tstate.reconnected = true",
+				to: "\tif (state.status !== 'connected') return\n\tstate.reconnected = true",
+			}),
+			Object.freeze({
+				target: 'noEmitAfterDestroy',
+				from: "\tif (state.status === 'destroyed') return\n\tstate.connectEmitted = true\n\tstate.status = 'connected'",
+				to: "\tstate.connectEmitted = true\n\tstate.status = 'connected'",
+			}),
+		]),
+	}),
+])
