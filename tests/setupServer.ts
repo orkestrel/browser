@@ -1097,6 +1097,7 @@ export const FIXTURE_CHECKOUT_DELAY = 200
 export const FIXTURE_DOCUMENT_IMPORTS: Readonly<Record<string, string>> = Object.freeze({
 	'@orkestrel/codec': '/node_modules/@orkestrel/codec/dist/src/core/index.js',
 	'@orkestrel/contract': '/node_modules/@orkestrel/contract/dist/src/core/index.js',
+	'@orkestrel/csv': '/node_modules/@orkestrel/csv/dist/src/core/index.js',
 	'@orkestrel/emitter': '/node_modules/@orkestrel/emitter/dist/src/core/index.js',
 	'@orkestrel/html': '/node_modules/@orkestrel/html/dist/src/core/index.js',
 	'@orkestrel/jsonrpc': '/node_modules/@orkestrel/jsonrpc/dist/src/core/index.js',
