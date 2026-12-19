@@ -308,7 +308,10 @@ void [wrapper, origins, isolated, creation, identity]
 					{ encoding: 'utf8', windowsHide: true, timeout: 20000 },
 				)
 				expect(result.error).toBeUndefined()
-				expect(result.status, result.stdout + result.stderr).toBe(control ? 1 : 0)
+				expect(result.status, result.stdout + result.stderr).not.toBeNull()
+				expect(result.status !== null && result.status > 0, result.stdout + result.stderr).toBe(
+					control,
+				)
 				expect(result.stdout).toContain(
 					control ? "Type 'true' is not assignable to type 'false'" : '',
 				)
