@@ -204,6 +204,32 @@ describe('CDPClient', () => {
 			expect(transport.sent).toHaveLength(0)
 		})
 
+		it('rejects cleanly and releases timers and abort listeners when transport.send throws synchronously', async () => {
+			const { transport } = requireValue(fixture.value)
+			const failure = new Error('sync transport fault')
+			const throwingClient = createCDPClient({
+				transport: {
+					emitter: transport.emitter,
+					start: () => transport.start(),
+					close: () => transport.close(),
+					send: () => {
+						throw failure
+					},
+				},
+				timeout: 20,
+			})
+			await throwingClient.connect()
+			const controller = new AbortController()
+			const errors = createRecorder<[unknown]>()
+			throwingClient.emitter.on('error', errors.handler)
+
+			const sent = throwingClient.send('Sync.boom', undefined, { signal: controller.signal })
+			await expect(sent).rejects.toBe(failure)
+			expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
+			await waitForDelay(50)
+			expect(errors.calls).toEqual([])
+		})
+
 		it('rejects when not connected', async () => {
 			const { client } = requireValue(fixture.value)
 			await expect(client.send('Target.getTargets')).rejects.toThrow('not connected')

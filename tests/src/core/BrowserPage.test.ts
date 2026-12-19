@@ -2326,6 +2326,57 @@ describe('BrowserPage events', () => {
 		expect(completes.calls).toHaveLength(0)
 	})
 
+	it('deletes a settled download before emitting completion so a reused guid starts a separate entry', async () => {
+		const { client, transport } = await createConnectedCDPClient()
+		const page = new BrowserPage(client, {
+			target: 'target-1',
+			session: 'session-1',
+			context: 'context-1',
+		})
+		const downloads = createRecorder<[download: BrowserDownloadInterface]>()
+		page.emitter.on('download', downloads.handler)
+
+		transport.event('Browser.downloadWillBegin', {
+			guid: 'download-reuse',
+			url: 'https://example.com/first',
+			suggestedFilename: 'first.txt',
+			frameId: 'target-1',
+		})
+		const first = requireValue(downloads.calls[0]?.[0])
+		first.emitter.on('complete', () => {
+			transport.event('Browser.downloadWillBegin', {
+				guid: 'download-reuse',
+				url: 'https://example.com/second',
+				suggestedFilename: 'second.txt',
+				frameId: 'target-1',
+			})
+		})
+
+		transport.event('Browser.downloadProgress', {
+			guid: 'download-reuse',
+			state: 'completed',
+			receivedBytes: 10,
+			totalBytes: 10,
+			filePath: '/tmp/first.txt',
+		})
+		const second = requireValue(downloads.calls[1]?.[0])
+		transport.event('Browser.downloadProgress', {
+			guid: 'download-reuse',
+			state: 'completed',
+			receivedBytes: 20,
+			totalBytes: 20,
+			filePath: '/tmp/second.txt',
+		})
+
+		expect(downloads.calls).toHaveLength(2)
+		expect(first.status).toBe('complete')
+		expect(second.id).toBe('download-reuse')
+		expect(second.status).toBe('complete')
+		expect(second.received).toBe(20)
+		expect(second.total).toBe(20)
+		expect(second.path).toBe('/tmp/second.txt')
+	})
+
 	it('promotes and resumes attached worker targets after enabling their Runtime session', async () => {
 		const { client, transport } = await createConnectedCDPClient()
 		replyOk(transport, 'Runtime.enable')

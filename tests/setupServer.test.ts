@@ -1013,6 +1013,38 @@ describe('createCDPTestServer', () => {
 
 		expect(server.sockets).toBe(0)
 	})
+
+	it('holds automatic replies for a held method until answered manually', async () => {
+		const server = await createCDPTestServer()
+		const client = new WebSocket(server.endpoint)
+		const messages: string[] = []
+		client.addEventListener('message', (event) => {
+			if (typeof event.data === 'string') messages.push(event.data)
+		})
+		try {
+			await new Promise<void>((resolve, reject) => {
+				client.addEventListener('open', () => resolve(), { once: true })
+				client.addEventListener('error', () => reject(new Error('WebSocket failed to open')), {
+					once: true,
+				})
+			})
+			server.hold('Target.getTargets')
+			client.send(JSON.stringify({ id: 7, method: 'Target.getTargets' }))
+			await waitForCondition('server recorded held request', () =>
+				server.received.some((entry) => entry.id === 7 && entry.method === 'Target.getTargets'),
+			)
+			expect(messages).toEqual([])
+			server.reply(7, { targetInfos: [] })
+			await waitForCondition('client received manual reply', () => messages.length === 1)
+			expect(JSON.parse(requireValue(messages[0]))).toEqual({
+				id: 7,
+				result: { targetInfos: [] },
+			})
+		} finally {
+			client.close()
+			await server.close()
+		}
+	})
 })
 
 // === Fake browser process

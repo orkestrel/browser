@@ -1987,8 +1987,8 @@ export class BrowserPage extends BrowserFrame implements BrowserPageInterface {
 		const [id, progress] = decoded
 		const download = this.#downloads.get(id)
 		if (download === undefined) return
-		download(progress)
 		if (progress.status !== 'pending') this.#downloads.delete(id)
+		download(progress)
 	}
 
 	// Registers a client's discovery routing with its first held page; the end of each connection

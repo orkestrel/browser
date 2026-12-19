@@ -21,7 +21,7 @@ import {
 	BROWSER_TRANSPORT_LOSS_DEFER_MS,
 } from '@src/server'
 import { CDPClient, isBrowserError } from '@src/core'
-import { createRecorder, waitForCondition, waitForDelay } from '@orkestrel/test'
+import { createRecorder, requireValue, waitForCondition, waitForDelay } from '@orkestrel/test'
 import { isRunning } from '@orkestrel/test/server'
 import {
 	COOPERATIVE_SIGTERM,
@@ -1414,6 +1414,38 @@ describe('Browser suite', () => {
 			expect(browser.status).not.toBe('connected')
 		})
 
+		it('clears a pending transport-loss defer timer on disconnect so a replacement connection stays connected', async () => {
+			const fake = createFakeBrowserProcess({ serveCDP: true })
+			const errors = createRecorder<[unknown]>()
+			const disconnect = createRecorder<[]>()
+			const browser = createBrowser({
+				executable: fake.executable,
+				args: fake.args,
+				cdp: { port: await reservePort() },
+				timeout: 5000,
+				on: {
+					error: errors.handler,
+					disconnect: disconnect.handler,
+				},
+			})
+
+			try {
+				await browser.connect()
+				await fake.dropSocket()
+				await browser.disconnect()
+				await browser.connect()
+				const disconnectsAfterReconnect = disconnect.count
+
+				await waitForDelay(BROWSER_TRANSPORT_LOSS_DEFER_MS + 100)
+
+				expect(browser.status).toBe('connected')
+				expect(errors.count).toBe(0)
+				expect(disconnect.count).toBe(disconnectsAfterReconnect)
+			} finally {
+				await browser.destroy()
+			}
+		})
+
 		it('cleans up and permits reconnecting on the same instance when the process is already dead by the time a transport-loss defer resolves', async () => {
 			const fake = createFakeBrowserProcess({ serveCDP: true })
 			const browser = createBrowser({
@@ -1851,6 +1883,43 @@ describe('Browser suite', () => {
 			expect(browser.status).toBe('connected')
 
 			await browser.destroy()
+		})
+
+		it('skips context and connect events when destroy runs while Target.getTargets is pending', async () => {
+			server.value = await createCDPTestServer()
+			server.required.hold('Target.getTargets')
+			server.required.script('Target.attachToTarget', { sessionId: 'sync-session' })
+			server.required.script('Page.enable', {})
+			server.required.script('Runtime.enable', {})
+			server.required.script('Target.detachFromTarget', {})
+			const contexts = createRecorder<[BrowserContextInterface]>()
+			const connects = createRecorder<[string]>()
+			const browser = createBrowser({
+				cdp: { endpoint: server.required.endpoint },
+				on: {
+					context: contexts.handler,
+					connect: connects.handler,
+				},
+			})
+
+			const connecting = browser.connect()
+			await waitForCondition('Target.getTargets was sent', () =>
+				server.required.received.some((request) => request.method === 'Target.getTargets'),
+			)
+			const request = requireValue(
+				server.required.received.find((entry) => entry.method === 'Target.getTargets'),
+			)
+			const destroying = browser.destroy()
+			server.required.reply(request.id, {
+				targetInfos: [{ targetId: 'page-1', type: 'page', title: 'Blank', url: 'about:blank' }],
+			})
+
+			await expect(connecting).rejects.toMatchObject({ code: 'CLOSED' })
+			await destroying
+			expect(contexts.count).toBe(0)
+			expect(connects.count).toBe(0)
+			expect(browser.contexts()).toEqual([])
+			expect(browser.status).not.toBe('connected')
 		})
 	})
 })

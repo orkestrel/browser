@@ -2,7 +2,8 @@ import type { BrowserWebSocketFrame, BrowserWebSocketInterface } from '@src/core
 import { BrowserPage } from '../../../src/core/BrowserPage.js'
 import { describe, expect, it } from 'vitest'
 import { isBrowserError } from '@src/core'
-import { createRecorder, waitForCondition } from '@orkestrel/test'
+import type { CDPSentMessage } from '../../setup.js'
+import { createRecorder, requireValue, waitForCondition } from '@orkestrel/test'
 import {
 	BROWSER_BASE64_REFUSALS,
 	BrowserFixtureValue,
@@ -426,5 +427,24 @@ describe('BrowserNetworkManager', () => {
 
 		expect(page.network.emitter.destroyed).toBe(true)
 		expect(socket?.emitter.destroyed).toBe(true)
+	})
+
+	it('rolls back Network.enable and rejects with CLOSED when destroy runs mid-start', async () => {
+		const { client, transport } = await createConnectedCDPClient()
+		const pending = new BrowserFixtureValue<CDPSentMessage | undefined>(undefined)
+		transport.onSend('Network.enable', (message) => {
+			pending.value = message
+		})
+		replyOk(transport, 'Network.disable')
+		replyOk(transport, 'Fetch.disable')
+		const page = new BrowserPage(client, { target: 'target-1', session: 'session-1' })
+
+		const starting = page.network.start()
+		await waitForCondition('Network.enable was sent', () => pending.value !== undefined)
+		await page.network.destroy()
+		transport.reply(requireValue(pending.value).id, {})
+
+		await expect(starting).rejects.toMatchObject({ code: 'CLOSED' })
+		expect(transport.sent.some((message) => message.method === 'Network.disable')).toBe(true)
 	})
 })

@@ -271,9 +271,12 @@ export class BrowserNetworkManager implements BrowserNetworkManagerInterface {
 	async #start(): Promise<void> {
 		try {
 			await this.#subscribe()
+			if (this.#destroyed) throw new BrowserError('CLOSED', 'Browser network manager is destroyed')
 			await this.#frame.send('Network.enable')
 			this.#started = true
+			if (this.#destroyed) throw new BrowserError('CLOSED', 'Browser network manager is destroyed')
 			await this.#configure()
+			if (this.#destroyed) throw new BrowserError('CLOSED', 'Browser network manager is destroyed')
 		} catch (error) {
 			this.#started = false
 			this.#intercepting = false

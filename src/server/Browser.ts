@@ -105,6 +105,7 @@ export class Browser implements BrowserInterface {
 	#exitCleanup: Promise<void> | undefined
 	#shutdown: Promise<void> | undefined
 	#transport: CDPTransportInterface | undefined
+	#transportLossTimer: ReturnType<typeof setTimeout> | undefined
 	readonly #transportCloseHandler = this.#handleTransportLoss.bind(this)
 	readonly #transportErrorHandler = this.#handleTransportLoss.bind(this)
 	readonly #processExitHandler = this.#handleProcessExit.bind(this)
@@ -494,7 +495,11 @@ export class Browser implements BrowserInterface {
 		// `false` return rather than a throw, so no reading of the handle can see
 		// the death before the event does. The defer only has to outlast the loop
 		// turn that delivers it.
-		setTimeout(() => this.#confirmTransportLoss(), BROWSER_TRANSPORT_LOSS_DEFER_MS)
+		if (this.#transportLossTimer !== undefined) clearTimeout(this.#transportLossTimer)
+		this.#transportLossTimer = setTimeout(() => {
+			this.#transportLossTimer = undefined
+			this.#confirmTransportLoss()
+		}, BROWSER_TRANSPORT_LOSS_DEFER_MS)
 	}
 
 	#confirmTransportLoss(): void {
@@ -539,6 +544,10 @@ export class Browser implements BrowserInterface {
 	}
 
 	#unbindTransport(): void {
+		if (this.#transportLossTimer !== undefined) {
+			clearTimeout(this.#transportLossTimer)
+			this.#transportLossTimer = undefined
+		}
 		const transport = this.#transport
 		if (transport === undefined) return
 		transport.emitter.off('close', this.#transportCloseHandler)
@@ -631,6 +640,8 @@ export class Browser implements BrowserInterface {
 			this.#bindTransport(transport)
 
 			await this.#syncContexts()
+			if (this.#destroyed)
+				throw new BrowserError('CLOSED', 'Browser has been destroyed', { subject: 'browser' })
 			this.#emitter.emit('connect', this.#connection)
 		} catch (error) {
 			this.#unbindTransport()
@@ -700,6 +711,8 @@ export class Browser implements BrowserInterface {
 			cleanup.push(this.#closeClient.bind(this, client))
 			await this.#raceAbort(client.connect())
 			await this.#takeEndpointOwner(process, client)
+			if (this.#destroyed)
+				throw new BrowserError('CLOSED', 'Browser has been destroyed', { subject: 'browser' })
 
 			const connection = this.#options.profile === undefined ? 'launch' : 'persistent'
 			this.#client = client
@@ -711,6 +724,8 @@ export class Browser implements BrowserInterface {
 			this.#bindProcess(process)
 
 			await this.#syncContexts()
+			if (this.#destroyed)
+				throw new BrowserError('CLOSED', 'Browser has been destroyed', { subject: 'browser' })
 			this.#emitter.emit('launch', this.#engine)
 			this.#emitter.emit('connect', connection)
 		} catch (error) {
@@ -862,6 +877,7 @@ export class Browser implements BrowserInterface {
 		if (client === undefined) return
 
 		const result = await client.send('Target.getTargets').catch(() => undefined)
+		if (this.#destroyed || this.#client !== client) return
 		if (!isRecord(result) || !isArray(result['targetInfos'])) return
 
 		const pages: CDPTarget[] = []
@@ -889,6 +905,10 @@ export class Browser implements BrowserInterface {
 			writer: createFileBrowserWriter(),
 		})
 		await context.sync(pages)
+		if (this.#destroyed || this.#client !== client) {
+			await context.destroy().catch(() => undefined)
+			return
+		}
 		this.#registerContext(context)
 	}
 

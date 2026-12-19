@@ -9,7 +9,12 @@ import type { BrowserDownloadProgress } from '@src/core'
 import { describe, expect, it } from 'vitest'
 import { BrowserDownload } from '../../../src/core/BrowserDownload.js'
 import { createRecorder, requireValue } from '@orkestrel/test'
-import { createConnectedCDPClient, readCDPParams, replyOk } from '../../setup.js'
+import {
+	BrowserFixtureValue,
+	createConnectedCDPClient,
+	readCDPParams,
+	replyOk,
+} from '../../setup.js'
 
 describe('BrowserDownload', () => {
 	it('reports its identity and a pending, empty progress before any update', async () => {
@@ -139,5 +144,37 @@ describe('BrowserDownload', () => {
 
 		expect(progress.calls).toStrictEqual([[5, 5]])
 		expect([download.status, download.received, download.total]).toStrictEqual(['complete', 5, 5])
+	})
+
+	it('marks a terminal status before emitting progress so re-entrant updates cannot abort it', async () => {
+		const { client } = await createConnectedCDPClient()
+		const drivers = createRecorder<[(progress: BrowserDownloadProgress) => void]>()
+		const download = new BrowserDownload(client, {
+			id: 'download-1',
+			url: 'https://example.com/f',
+			name: 'f.txt',
+			drive: drivers.handler,
+		})
+		const seen: string[] = []
+		const entered = new BrowserFixtureValue(false)
+		const completes = createRecorder<[path: string | undefined]>()
+		const aborts = createRecorder<[]>()
+		const drive = requireValue(drivers.calls[0]?.[0])
+		download.emitter.on('complete', completes.handler)
+		download.emitter.on('abort', aborts.handler)
+		download.emitter.on('progress', () => {
+			seen.push(download.status)
+			if (!entered.value) {
+				entered.value = true
+				drive({ status: 'aborted', received: 100, total: 100 })
+			}
+		})
+
+		drive({ status: 'complete', received: 100, total: 100, path: '/tmp/f.txt' })
+
+		expect(seen).toStrictEqual(['complete'])
+		expect(completes.calls).toStrictEqual([['/tmp/f.txt']])
+		expect(aborts.calls).toStrictEqual([])
+		expect(download.status).toBe('complete')
 	})
 })

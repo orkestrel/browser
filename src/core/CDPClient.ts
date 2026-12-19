@@ -157,9 +157,13 @@ export class CDPClient implements CDPClientInterface {
 			})
 			if (listener !== undefined) signal?.addEventListener('abort', listener, { once: true })
 
-			this.#transport.send(serialized).catch((thrown: unknown) => {
+			try {
+				this.#transport.send(serialized).catch((thrown: unknown) => {
+					this.#settle(id)?.reject(thrown)
+				})
+			} catch (thrown: unknown) {
 				this.#settle(id)?.reject(thrown)
-			})
+			}
 		})
 	}
 

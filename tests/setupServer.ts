@@ -392,6 +392,8 @@ export interface CDPTestServerInterface {
 	list(targets: readonly unknown[]): void
 	/** Script an automatic reply for every request matching `method`. */
 	script(method: string, result: unknown | CDPServerReplyHandler): void
+	/** Holds automatic replies for every request matching `method` until answered manually. */
+	hold(method: string): void
 	/** Scripts WebMCP with a command response and terminal event in one socket write. */
 	advertise(tools: readonly unknown[], result: Readonly<Record<string, unknown>>): void
 	/** Send a success reply for a specific request id over the active WebSocket. */
@@ -422,6 +424,7 @@ export class CDPTestServer implements CDPTestServerInterface {
 	readonly #server: HTTPServer
 	readonly #received: CDPServerReceived[] = []
 	readonly #scripts = new Map<string, unknown | CDPServerReplyHandler>()
+	readonly #held = new Set<string>()
 	readonly #sockets = new Set<NodeWebSocketInterface>()
 	readonly #writes: Buffer[] = []
 	#targets: readonly unknown[] = []
@@ -481,6 +484,10 @@ export class CDPTestServer implements CDPTestServerInterface {
 
 	script(method: string, result: unknown | CDPServerReplyHandler): void {
 		this.#scripts.set(method, result)
+	}
+
+	hold(method: string): void {
+		this.#held.add(method)
 	}
 
 	advertise(tools: readonly unknown[], result: Readonly<Record<string, unknown>>): void {
@@ -601,6 +608,8 @@ export class CDPTestServer implements CDPTestServerInterface {
 			}
 			return
 		}
+
+		if (this.#held.has(method)) return
 
 		if (method === 'Target.getTargets' && !this.#scripts.has(method)) {
 			const targetInfos = this.#targets.filter(isRecord).map((target) => ({

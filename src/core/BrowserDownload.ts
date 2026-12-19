@@ -107,13 +107,12 @@ export class BrowserDownload implements BrowserDownloadInterface {
 		this.#received = progress.received
 		this.#total = progress.total
 		this.#path = progress.path
+		if (progress.status !== 'pending') this.#status = progress.status
 		this.#emitter.emit('progress', this.#received, this.#total)
 		if (progress.status === 'complete') {
-			this.#status = 'complete'
 			this.#emitter.emit('complete', this.#path)
 			this.#emitter.destroy()
 		} else if (progress.status === 'aborted') {
-			this.#status = 'aborted'
 			this.#emitter.emit('abort')
 			this.#emitter.destroy()
 		}
