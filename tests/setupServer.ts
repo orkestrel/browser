@@ -37,7 +37,8 @@ import type {
 } from '@src/server'
 import type { BrowserElementFixture, CDPSentMessage, CDPTestTransportInterface } from './setup.js'
 import type { BrowserFilesystemCase } from './setup.js'
-import { spawn as spawnProcess, spawnSync } from 'node:child_process'
+import { execFile, spawn as spawnProcess, spawnSync } from 'node:child_process'
+import { promisify } from 'node:util'
 import { createHook } from 'node:async_hooks'
 import { addAbortListener } from 'node:events'
 import { createServer } from 'node:http'
@@ -51,7 +52,16 @@ import {
 } from '@src/server'
 import { createConnection, createServer as createNetServer } from 'node:net'
 import { constants, existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { open, mkdir, writeFile, unlink, rmdir } from 'node:fs/promises'
+import {
+	chmod as changeMode,
+	mkdtemp,
+	open,
+	mkdir,
+	rm,
+	writeFile,
+	unlink,
+	rmdir,
+} from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -156,6 +166,90 @@ export async function holdBrowserStoreLock(
 		await unlink(entry)
 		await rmdir(path)
 	}
+}
+
+const execFileAsync = promisify(execFile)
+
+async function holdByWorkingDirectory(directory: string): Promise<() => Promise<void>> {
+	const child = spawnProcess(
+		process.execPath,
+		['-e', 'process.stdout.write("ready");process.stdin.resume()'],
+		{ cwd: directory, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true },
+	)
+	const pid = requireValue(child.pid)
+	await waitForEvent<[Buffer]>((listener) => {
+		child.stdout.once('data', listener)
+		return () => child.stdout.off('data', listener)
+	}, 'child owns the held directory')
+	return async () => {
+		child.stdin.end()
+		await waitForProcessExit(pid)
+	}
+}
+
+async function holdByParentMode(directory: string): Promise<() => Promise<void>> {
+	const parent = dirname(directory)
+	await changeMode(parent, 0o500)
+	return () => changeMode(parent, 0o700)
+}
+
+async function holdByImmutable(directory: string): Promise<() => Promise<void>> {
+	await execFileAsync('chattr', ['+i', directory])
+	return async () => {
+		await execFileAsync('chattr', ['-i', directory])
+	}
+}
+
+const REMOVAL_HOLDS: ReadonlyArray<(directory: string) => Promise<() => Promise<void>>> = [
+	holdByWorkingDirectory,
+	holdByParentMode,
+	holdByImmutable,
+]
+
+async function probeRemovalHold(
+	hold: (directory: string) => Promise<() => Promise<void>>,
+	target: string,
+): Promise<boolean> {
+	const release = await hold(target).catch(() => undefined)
+	if (release === undefined) return false
+	const blocked = await rm(target, { recursive: true, force: true }).then(
+		() => false,
+		() => true,
+	)
+	await release().catch(() => undefined)
+	return blocked
+}
+
+/**
+ * Holds a directory against removal by the first mechanism whose refusal a
+ * throwaway sibling probe confirms by attempting the removal.
+ *
+ * @remarks
+ * Mechanisms in order: a child process using the directory as its working
+ * directory (blocks removal on Windows), a read-only parent directory (blocks an
+ * ordinary POSIX user), and the immutable attribute through `chattr` (blocks
+ * POSIX root holding `CAP_LINUX_IMMUTABLE`). Each rung is kept only when the
+ * probe removal throws.
+ *
+ * @param directory - The existing directory to hold.
+ * @returns A release function that restores every mode and attribute, or `undefined` when no mechanism holds on this host.
+ */
+export async function holdDirectoryRemoval(
+	directory: string,
+): Promise<(() => Promise<void>) | undefined> {
+	for (const hold of REMOVAL_HOLDS) {
+		const root = await mkdtemp(join(dirname(directory), 'hold-probe-'))
+		const target = join(root, 'target')
+		await mkdir(target)
+		const blocked = await probeRemovalHold(hold, target).finally(async () => {
+			await changeMode(root, 0o700).catch(() => undefined)
+			await rm(root, { recursive: true, force: true })
+		})
+		if (!blocked) continue
+		const release = await hold(directory).catch(() => undefined)
+		if (release !== undefined) return release
+	}
+	return undefined
 }
 
 /**

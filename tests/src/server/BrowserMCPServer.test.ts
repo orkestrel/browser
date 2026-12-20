@@ -64,6 +64,7 @@ import {
 	createStallServer,
 	createCDPTestServer,
 	waitForProcessExit,
+	holdDirectoryRemoval,
 } from '../../setupServer.js'
 
 const PROFILE_PATTERN = /^[1-9]\d*-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
@@ -3565,7 +3566,7 @@ describe('C1 context ownership', () => {
 		}
 	})
 
-	it('keeps failed download removal ownership and admission until teardown reports it', async () => {
+	it('keeps failed download removal ownership and admission until teardown reports it', async (context) => {
 		const fixture = createBrowseFixture()
 		try {
 			await fixture.server.start()
@@ -3578,21 +3579,12 @@ describe('C1 context ownership', () => {
 				.filter((message) => message.method === 'Browser.setDownloadBehavior')
 				.at(-1)?.params?.['downloadPath']
 			if (!isString(download)) throw new Error('Missing downloads directory')
-			const script = fixture.scratch.write(
-				'hold.ts',
-				'process.stdout.write("ready"); process.stdin.resume()',
+			const release = await holdDirectoryRemoval(download)
+			context.skip(
+				release === undefined,
+				'NOT-EVIDENCED: no child working directory, parent mode, or immutable attribute refuses removal of a directory on this host',
 			)
-			const child = spawn(process.execPath, [script], {
-				cwd: download,
-				stdio: ['pipe', 'pipe', 'ignore'],
-				windowsHide: true,
-			})
-			const pid = requireValue(child.pid)
 			try {
-				await waitForEvent<[Buffer]>((listener) => {
-					child.stdout.once('data', listener)
-					return () => child.stdout.off('data', listener)
-				}, 'child owns the downloads directory')
 				expect((await fixture.pair.call(3, 'destroy', { holder: acquired['holder'] })).error).toBe(
 					false,
 				)
@@ -3609,8 +3601,7 @@ describe('C1 context ownership', () => {
 				expect(browser.destroyed).toBe(false)
 				expect(existsSync(download)).toBe(true)
 			} finally {
-				child.stdin.end()
-				await waitForProcessExit(pid)
+				await release?.()
 			}
 			await expect(fixture.server.destroy()).rejects.toThrow('teardown failed')
 		} finally {

@@ -105,12 +105,13 @@ import {
 	existsSync,
 	lstatSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	writeFileSync,
 	utimesSync,
 } from 'node:fs'
-import { readFile, rmdir } from 'node:fs/promises'
+import { readFile, rm, rmdir } from 'node:fs/promises'
 import { createConnection, createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -135,6 +136,7 @@ import {
 	collectBrowserCases,
 	createBrowserScenarioContext,
 	holdBrowserStoreLock,
+	holdDirectoryRemoval,
 	isBrowserContextValue,
 	MCPStdioPair,
 	observeBrowserPipes,
@@ -1801,6 +1803,30 @@ describe('setupServer lock, proxy, cdp, pipe, child, and matrix helpers', () => 
 			expect(readOptionalBrowserPid(scratch, 'empty.pid')).toBeUndefined()
 			scratch.write('live.pid', '4242\n')
 			expect(readOptionalBrowserPid(scratch, 'live.pid')).toBe(4242)
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('holds a directory against removal, leaves no probe, and releases the hold', async (context) => {
+		const scratch = createScratch()
+		try {
+			const directory = join(scratch.path, 'held')
+			mkdirSync(directory)
+			const release = await holdDirectoryRemoval(directory)
+			context.skip(
+				release === undefined,
+				'NOT-EVIDENCED: no child working directory, parent mode, or immutable attribute refuses removal of a directory on this host',
+			)
+			const refused = await rm(directory, { recursive: true, force: true }).then(
+				() => false,
+				() => true,
+			)
+			await release?.()
+			expect(refused).toBe(true)
+			expect(readdirSync(scratch.path)).toEqual(['held'])
+			await rm(directory, { recursive: true, force: true })
+			expect(existsSync(directory)).toBe(false)
 		} finally {
 			scratch.destroy()
 		}
