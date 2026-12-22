@@ -159,6 +159,7 @@ describe('Browser real launch', () => {
 			expect(title).toBe('Real Launch')
 			expect(reading.text().text).toContain('Hello')
 		} finally {
+			httpServer.closeAllConnections()
 			await new Promise<void>((resolve) => httpServer.close(() => resolve()))
 		}
 	})
@@ -315,6 +316,7 @@ describe('Browser real launch', () => {
 			const pdf = await page.pdf()
 			expect(Array.from(pdf.bytes.subarray(0, 4))).toEqual([0x25, 0x50, 0x44, 0x46])
 		} finally {
+			httpServer.closeAllConnections()
 			await new Promise<void>((resolve) => httpServer.close(() => resolve()))
 		}
 	})
@@ -495,6 +497,7 @@ describe('Browser real launch', () => {
 			await page.navigate(`${url}small`)
 			expect((await page.read()).html).not.toBe('')
 		} finally {
+			httpServer.closeAllConnections()
 			await new Promise<void>((resolve) => httpServer.close(() => resolve()))
 		}
 	})
@@ -731,6 +734,7 @@ describe('Browser real launch', () => {
 			expect(browser.required.status).toBe('connected')
 			expect(await page.evaluate('1 + 1')).toBe(2)
 		} finally {
+			httpServer.closeAllConnections()
 			await new Promise<void>((resolve) => httpServer.close(() => resolve()))
 		}
 	})
