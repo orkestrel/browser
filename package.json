@@ -110,7 +110,7 @@
 		"@orkestrel/contract": "^0.0.32",
 		"@orkestrel/emitter": "^0.0.24",
 		"@orkestrel/html": "^0.0.29",
-		"@orkestrel/markdown": "^0.0.41",
+		"@orkestrel/markdown": "^0.0.42",
 		"@orkestrel/mcp": "^0.0.53",
 		"@orkestrel/pool": "^0.0.29",
 		"@orkestrel/process": "^0.0.28",
@@ -122,7 +122,7 @@
 	"devDependencies": {
 		"@microsoft/api-extractor": "^7.61.2",
 		"@orkestrel/guide": "^0.0.42",
-		"@orkestrel/probe": "^0.0.39",
+		"@orkestrel/probe": "^0.0.40",
 		"@orkestrel/scaffold": "^0.0.174",
 		"@orkestrel/test": "^0.0.66",
 		"@types/node": "^24.19.5",
