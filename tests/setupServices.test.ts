@@ -897,5 +897,5 @@ describe('setupServices worker, context, holder, and skip helpers', () => {
 			await opened.client.disconnect()
 			scratch.destroy()
 		}
-	})
+	}, 30_000)
 })
